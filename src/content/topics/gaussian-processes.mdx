@@ -267,17 +267,20 @@ The converse direction is immediate. Every kernel that arises from a Gaussian pr
 
 We will not attempt a full kernel-design treatment here — that's §4. But three kernels recur often enough to introduce now, both because §3's derivation needs a concrete example to compute against and because the prior-samples picture they generate (Figure 2 below) drives home the point that the kernel choice is the main design knob in a GP model.
 
-**Squared-exponential (or RBF, or Gaussian) kernel.** The most-used kernel in the GP literature, defined for $\mathbf{x}, \mathbf{x}' \in \mathbb{R}^d$ by
-$$k_{\mathrm{SE}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \exp\!\left(-\frac{\|\mathbf{x} - \mathbf{x}'\|^2}{2\,\ell^2}\right).$$
-Two hyperparameters: the *signal variance* $\sigma_f^2 > 0$ (the marginal variance $\mathrm{Var}[f(\mathbf{x})] = k_{\mathrm{SE}}(\mathbf{x}, \mathbf{x}) = \sigma_f^2$) and the *lengthscale* $\ell > 0$ (the input-distance over which $f$ varies appreciably). Samples are infinitely differentiable.
+<TheoremBlock type="definition" number={3} title="Three canonical kernels">
+For inputs $\mathbf{x}, \mathbf{x}' \in \mathbb{R}^d$, signal variance $\sigma_f > 0$, lengthscale $\ell > 0$, and Euclidean distance $r = \|\mathbf{x} - \mathbf{x}'\|$:
 
-**Matérn-$\nu$ kernel.** A one-parameter family parametrized by *smoothness* $\nu > 0$. The two practical instantiations have closed-form expressions; let $r = \|\mathbf{x} - \mathbf{x}'\|$ and write
+1. *Squared-exponential* (or *RBF*, or *Gaussian*) kernel:
+$$k_{\mathrm{SE}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \exp\!\left(-\frac{r^2}{2\,\ell^2}\right).$$
+
+2. *Matérn-3/2* and *Matérn-5/2* kernels, the two practical members of the Matérn family of §4.2:
 $$k_{\mathrm{Mat32}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \!\left(1 + \frac{\sqrt{3}\, r}{\ell}\right) \exp\!\left(-\frac{\sqrt{3}\, r}{\ell}\right), \qquad k_{\mathrm{Mat52}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \!\left(1 + \frac{\sqrt{5}\, r}{\ell} + \frac{5 r^2}{3 \ell^2}\right) \exp\!\left(-\frac{\sqrt{5}\, r}{\ell}\right).$$
-Samples from a Matérn-$\nu$ GP are $\lceil \nu \rceil - 1$ times mean-square differentiable; the limit $\nu \to \infty$ recovers the squared-exponential. §4 develops the full Matérn family.
 
-**Periodic kernel.** For one-dimensional inputs, the *periodic kernel* of MacKay 1998 is
-$$k_{\mathrm{per}}(x, x') \;=\; \sigma_f^2 \exp\!\left(-\frac{2 \sin^2\!\bigl(\pi |x - x'| / p\bigr)}{\ell^2}\right),$$
-with an additional *period* hyperparameter $p > 0$. Samples are exactly $p$-periodic.
+3. *Periodic kernel* (MacKay 1998), defined for one-dimensional inputs with an additional *period* hyperparameter $p > 0$:
+$$k_{\mathrm{per}}(x, x') \;=\; \sigma_f^2 \exp\!\left(-\frac{2 \sin^2\!\bigl(\pi |x - x'| / p\bigr)}{\ell^2}\right).$$
+
+The marginal variance is $\sigma_f^2 = k(\mathbf{x}, \mathbf{x})$ in all three cases. The lengthscale $\ell$ controls the input-distance over which $f$ varies appreciably. Samples from the SE kernel are infinitely differentiable; samples from the Matérn-$\nu$ kernel are $\lceil \nu \rceil - 1$ times mean-square differentiable (so Matérn-3/2 samples are once-differentiable, Matérn-5/2 twice); samples from the periodic kernel are exactly $p$-periodic. The §4.2 Matérn-$\nu$ definition (Definition 4) generalizes the half-integer cases to any $\nu > 0$, with the limit $\nu \to \infty$ recovering the squared-exponential.
+</TheoremBlock>
 
 Verifying that each is positive-definite uses *Bochner's theorem*: a stationary kernel on $\mathbb{R}^d$ is PD iff it is the inverse Fourier transform of a non-negative finite Borel measure (the *spectral density* of the kernel). For the squared-exponential the spectral density is itself Gaussian; for Matérn-$\nu$ it is Student's-$t$-shaped; for the periodic kernel it is a discrete measure on integer multiples of $1/p$. We invoke Bochner without proof and treat the three kernels' positive-definiteness as established.
 
@@ -293,15 +296,26 @@ Verifying that each is positive-definite uses *Bochner's theorem*: a stationary 
 
 §1.3 made an informal claim that GP priors are *infinite-dimensional* in a way the parametric model is not. The spectral / Mercer view of kernels makes the claim formal. Treat the kernel $k$ as the kernel of an integral operator $T_k$ acting on functions $g$ via
 $$(T_k g)(\mathbf{x}) \;=\; \int_\mathcal{X} k(\mathbf{x}, \mathbf{x}')\, g(\mathbf{x}')\, d\rho(\mathbf{x}'),$$
-for some reference measure $\rho$ on $\mathcal{X}$. Mercer's theorem — the spectral theorem for compact self-adjoint operators applied here — says that under mild regularity conditions on $k$ and $\mathcal{X}$, the operator $T_k$ has a spectral decomposition with non-negative eigenvalues $\lambda_1 \geq \lambda_2 \geq \cdots \geq 0$ and orthonormal eigenfunctions $\psi_1, \psi_2, \ldots$, giving the kernel expansion
+for some reference measure $\rho$ on $\mathcal{X}$. The spectral theory of compact self-adjoint operators then gives a complete diagonalization.
+
+<TheoremBlock type="theorem" number={2} title="Mercer representation">
+Let $\mathcal{X}$ be a compact metric space, $\rho$ a finite Borel measure of full support on $\mathcal{X}$, and $k : \mathcal{X} \times \mathcal{X} \to \mathbb{R}$ a continuous symmetric positive-definite kernel. Then the integral operator $T_k$ defined above is a compact self-adjoint operator on $L^2(\mathcal{X}, \rho)$ with a sequence of non-negative eigenvalues $\lambda_1 \geq \lambda_2 \geq \cdots \geq 0$ converging to $0$ and a corresponding orthonormal sequence of continuous eigenfunctions $\psi_1, \psi_2, \ldots \in L^2(\mathcal{X}, \rho)$, and the kernel admits the absolutely and uniformly convergent expansion
 $$k(\mathbf{x}, \mathbf{x}') \;=\; \sum_{i=1}^\infty \lambda_i\, \psi_i(\mathbf{x})\, \psi_i(\mathbf{x}').$$
-The connection to the parametric model is then the *Karhunen-Loève expansion*: a centered GP with kernel $k$ has the equivalent series representation
-$$f(\mathbf{x}) \;=\; \sum_{i=1}^\infty \sqrt{\lambda_i}\, Z_i\, \psi_i(\mathbf{x}), \qquad Z_i \stackrel{\mathrm{iid}}{\sim} \mathcal{N}(0, 1),$$
-with the series converging in $L^2$. Reading this carefully: the GP *is* a parametric Bayesian regression model — but one with countably infinitely many features $\psi_i$ and weight prior variances $\lambda_i$. The §1.2 finite-rank obstruction is gone exactly because there are infinitely many features with positive prior variance; the rank cap moves from $D$ to $\infty$.
+</TheoremBlock>
+
+We state Theorem 2 without proof; it is the spectral theorem for compact self-adjoint operators on a Hilbert space, developed in formalML's [Spectral Theorem](/topics/spectral-theorem) topic. The pedagogical payoff is the parametric-equivalent representation it implies for the GP itself.
+
+<TheoremBlock type="remark">
+*Karhunen-Loève expansion.* A centered GP with kernel $k$ satisfying the Theorem 2 hypotheses has the $L^2$-convergent series representation
+$$f(\mathbf{x}) \;=\; \sum_{i=1}^\infty \sqrt{\lambda_i}\, Z_i\, \psi_i(\mathbf{x}), \qquad Z_i \stackrel{\mathrm{iid}}{\sim} \mathcal{N}(0, 1).$$
+Reading this carefully: the GP *is* a parametric Bayesian regression model — but one with countably infinitely many features $\psi_i$ and weight prior variances $\lambda_i$. The §1.2 finite-rank obstruction is gone exactly because there are infinitely many features with positive prior variance; the rank cap moves from $D$ to $\infty$.
+</TheoremBlock>
+
+<TheoremBlock type="remark">
+*Extension to non-compact $\mathcal{X}$.* The compact-domain hypothesis is restrictive — most practical GP applications live on $\mathbb{R}^d$. Two extensions cover this case. (i) For any compact subset $K \subset \mathbb{R}^d$, the restriction of $T_k$ to $L^2(K, \rho|_K)$ satisfies Theorem 2; the §6.1 Nyström approximation operates on this restricted spectrum. (ii) For *stationary* kernels on $\mathbb{R}^d$, Bochner's theorem (used again in §6.3) gives the spectral representation via the kernel's Fourier transform — a continuous spectrum on $\mathbb{R}^d$ rather than a discrete eigenvalue sequence, with the same conceptual content. The takeaway — that a GP is the parametric model with countably-or-continuously-many features — survives both extensions.
+</TheoremBlock>
 
 The Mercer expansion is also the spectral lens through which §6's *Nyström approximation* works: truncating the eigenexpansion at the top $m$ eigenvalues produces a rank-$m$ kernel approximation, equivalent to the parametric model with $D = m$ features. The connection to formalML's [PCA and Low-Rank Approximation](/topics/pca-low-rank) is direct: Nyström is principal-component analysis of the kernel matrix, with the truncation error controlled by the discarded tail $\sum_{i=m+1}^\infty \lambda_i$.
-
-This subsection is a sketch, not a proof. The full theorem is the spectral theorem for self-adjoint compact operators on a Hilbert space, which we point to via formalML's [Spectral Theorem](/topics/spectral-theorem) topic. For our purposes the Mercer expansion is conceptual scaffolding: the right answer to "what does it mean for a GP to be infinite-dimensional?" is that the implied feature representation is the eigenbasis of the kernel operator, with countably infinitely many features.
 
 ## 3. Conjugate GP regression
 
@@ -490,9 +504,18 @@ for n in [200, 500, 1000, 2000, 4000, 8000]:
 
 ### 4.1 Stationarity, isotropy, and the lengthscale
 
-A kernel $k(\mathbf{x}, \mathbf{x}')$ is *stationary* if it depends on the inputs only through their difference: $k(\mathbf{x}, \mathbf{x}') = \tilde k(\mathbf{x} - \mathbf{x}')$. It is *isotropic* if it depends only through the Euclidean distance: $k(\mathbf{x}, \mathbf{x}') = \kappa(\|\mathbf{x} - \mathbf{x}'\|)$. Isotropic implies stationary; the converse fails (the periodic kernel is stationary but not isotropic in $d > 1$).
+<TheoremBlock type="definition" number={5} title="Stationary, isotropic kernel; lengthscale">
+A kernel $k : \mathbb{R}^d \times \mathbb{R}^d \to \mathbb{R}$ is:
 
-For an isotropic kernel, the *lengthscale* $\ell > 0$ is the input-distance over which the kernel decays from its maximum $\sigma_f^2$ to a small fraction of it. At input distances much smaller than $\ell$, function values are nearly perfectly correlated, and at distances much larger than $\ell$, they are nearly independent. The lengthscale sets the scale of the function's variation; equivalently, it controls how aggressively the GP extrapolates from training data.
+- *Stationary* if it depends on the inputs only through their difference: $k(\mathbf{x}, \mathbf{x}') = \tilde k(\mathbf{x} - \mathbf{x}')$ for some $\tilde k : \mathbb{R}^d \to \mathbb{R}$.
+- *Isotropic* if it depends only through the Euclidean distance: $k(\mathbf{x}, \mathbf{x}') = \kappa(\|\mathbf{x} - \mathbf{x}'\|)$ for some $\kappa : [0, \infty) \to \mathbb{R}$.
+
+For an isotropic kernel with $\kappa(0) = \sigma_f^2$, the *lengthscale* $\ell > 0$ is the input-distance scale over which $\kappa$ decays from $\sigma_f^2$ to a small fraction of it.
+
+Isotropic implies stationary; the converse fails (the periodic kernel of Definition 3 is stationary but not isotropic in $d > 1$).
+</TheoremBlock>
+
+For an isotropic kernel, function values at input distances much smaller than $\ell$ are nearly perfectly correlated, and at distances much larger than $\ell$ they are nearly independent. The lengthscale sets the scale of the function's variation; equivalently, it controls how aggressively the GP extrapolates from training data.
 
 We can read the lengthscale's effect on the posterior from §3.3's predictive-mean formula: each training point $\mathbf{x}_i$ contributes a Gaussian bump of width $\ell$ centered at $\mathbf{x}_i$, and the predictive mean is the sum of these weighted bumps. A small $\ell$ gives narrow bumps and conservative extrapolation. A large $\ell$ gives wide bumps and aggressive extrapolation. §5 turns $\ell$ into a learning problem: pick it to maximize the marginal likelihood, which has a characteristic peak where $\ell$ matches the data's correlation scale.
 
@@ -500,7 +523,7 @@ We can read the lengthscale's effect on the posterior from §3.3's predictive-me
 
 The squared-exponential kernel produces samples that are infinitely differentiable in mean-square. Real-world phenomena are rarely so smooth. The Matérn family interpolates between the squared-exponential's analytic smoothness and a much rougher Brownian-motion-like roughness, with a single tunable parameter $\nu > 0$ controlling the smoothness level.
 
-<TheoremBlock type="definition" number={3} title="Matérn-ν kernel">
+<TheoremBlock type="definition" number={4} title="Matérn-ν kernel">
 For $\nu > 0$, $\ell > 0$, $\sigma_f > 0$, and inputs $\mathbf{x}, \mathbf{x}' \in \mathbb{R}^d$, the *Matérn-$\nu$ kernel* is
 $$k_{\mathrm{Mat\nu}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \, \frac{2^{1-\nu}}{\Gamma(\nu)}\!\left(\frac{\sqrt{2\nu}\, r}{\ell}\right)^\nu \! K_\nu\!\!\left(\frac{\sqrt{2\nu}\, r}{\ell}\right), \qquad r = \|\mathbf{x} - \mathbf{x}'\|,$$
 where $\Gamma$ is the gamma function and $K_\nu$ is the modified Bessel function of the second kind of order $\nu$. The kernel is positive-definite on $\mathbb{R}^d$ for every $\nu > 0$ (standard proof via Bochner's theorem and the Matérn spectral density $\hat k(\boldsymbol\omega) \propto (1 + \|\boldsymbol\omega\|^2 \ell^2 / (2\nu))^{-(\nu + d/2)}$).
@@ -560,11 +583,19 @@ each component carrying its own lengthscale and amplitude. Rasmussen and William
 
 ### 4.4 Automatic relevance determination
 
-When inputs are multidimensional, the squared-exponential of §2.3 used a single scalar lengthscale for every coordinate. Different features are measured in different units, vary on different scales, and have different relevance. The fix is to give each input coordinate its own lengthscale — the *anisotropic* or *automatic-relevance-determination* (ARD) squared-exponential:
-$$k_{\mathrm{SE-ARD}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \exp\!\left(-\frac{1}{2}\sum_{j=1}^d \frac{(x_j - x_j')^2}{\ell_j^2}\right), \qquad \ell_1, \ldots, \ell_d > 0.$$
-The "automatic relevance determination" name comes from the fact that an *irrelevant* coordinate $j$ pushes its lengthscale $\ell_j$ to a large value during marginal-likelihood optimization. Inspecting the trained $\ell_j$ values is then a feature-importance diagnostic. The §4 ARD demonstration on synthetic 2D data with one relevant + one irrelevant feature recovers $\ell_1 \approx 1$ for the relevant dimension and $\ell_2 \approx 33{,}000$ for the irrelevant one — the ratio is the diagnostic signal.
+When inputs are multidimensional, the squared-exponential of Definition 3 used a single scalar lengthscale for every coordinate. Different features are measured in different units, vary on different scales, and have different relevance. The fix is to give each input coordinate its own lengthscale.
 
-ARD generalizes naturally from squared-exponential to the Matérn family (replace $r = \|\mathbf{x} - \mathbf{x}'\|$ with the Mahalanobis distance) and is the canonical multidimensional kernel parametrization in modern GP libraries.
+<TheoremBlock type="definition" number={6} title="ARD squared-exponential kernel">
+For inputs $\mathbf{x}, \mathbf{x}' \in \mathbb{R}^d$, signal variance $\sigma_f > 0$, and per-coordinate lengthscales $\ell_1, \ldots, \ell_d > 0$, the *anisotropic* or *automatic-relevance-determination* (ARD) squared-exponential kernel is
+$$k_{\mathrm{SE\text{-}ARD}}(\mathbf{x}, \mathbf{x}') \;=\; \sigma_f^2 \exp\!\left(-\frac{1}{2}\sum_{j=1}^d \frac{(x_j - x_j')^2}{\ell_j^2}\right).$$
+The Definition 3 isotropic SE is the special case $\ell_1 = \cdots = \ell_d = \ell$.
+</TheoremBlock>
+
+<TheoremBlock type="remark">
+*ARD as automatic feature selection.* The "relevance determination" name comes from the marginal-likelihood landscape: an *irrelevant* coordinate $j$ pushes its lengthscale $\ell_j$ to a large value (the kernel becomes effectively constant in that coordinate, so the data's variation in $j$ is attributed to noise rather than signal). Inspecting the trained $\ell_j$ values is then a feature-importance diagnostic. On synthetic 2D data with one relevant and one irrelevant feature, the §4 ARD demonstration recovers $\ell_1 \approx 1$ for the relevant dimension and $\ell_2 \approx 33{,}000$ for the irrelevant one — the ratio of fitted lengthscales is the diagnostic signal.
+</TheoremBlock>
+
+ARD generalizes naturally from squared-exponential to the Matérn family (replace $r = \|\mathbf{x} - \mathbf{x}'\|$ with the Mahalanobis distance using the diagonal $1/\ell_j^2$ metric) and is the canonical multidimensional kernel parametrization in modern GP libraries.
 
 ### 4.5 Choosing a kernel: a small decision tree
 
@@ -573,6 +604,45 @@ ARD generalizes naturally from squared-exponential to the Matérn family (replac
 3. **Multidimensional inputs.** Use the ARD form by default. Inspect optimized lengthscales as a feature-relevance diagnostic.
 4. **Multiple variance components.** Use kernel addition. A trend + seasonality + irregularity + noise decomposition is the standard structured-time-series template.
 5. **Linear baseline.** When in doubt, include $k_{\mathrm{lin}}$ as an additive component.
+
+The selection between candidate kernel families can be made data-driven via marginal-likelihood comparison — Proposition 3's marginal likelihood is a built-in model-selection criterion. The diagnostic below fits SE, Matérn-3/2, and Matérn-5/2 to the §3.4 dense-data setup and prints the optimal log marginal likelihood for each. The kernel with the highest LML is the data-preferred choice on this problem.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+from scipy.linalg import solve_triangular
+
+def k_se(X1, X2, sigma_f, ell):
+    sq = np.sum(X1**2, axis=1, keepdims=True) + np.sum(X2**2, axis=1) - 2 * X1 @ X2.T
+    return sigma_f**2 * np.exp(-0.5 * sq / ell**2)
+
+def k_matern(X1, X2, sigma_f, ell, nu_sqrt):
+    """Matérn-3/2 (nu_sqrt=sqrt(3)) or Matérn-5/2 (nu_sqrt=sqrt(5))."""
+    sq = np.maximum(np.sum(X1**2, axis=1, keepdims=True) + np.sum(X2**2, axis=1) - 2 * X1 @ X2.T, 0)
+    u = nu_sqrt * np.sqrt(sq) / ell
+    poly = (1 + u + u**2 / 3) if nu_sqrt > 2 else (1 + u)   # 5/2 vs 3/2
+    return sigma_f**2 * poly * np.exp(-u)
+
+def neg_lml(log_params, X, y, kernel_fn):
+    sigma_f, ell, sigma_n = np.exp(log_params)
+    K = kernel_fn(X, X, sigma_f, ell) + sigma_n**2 * np.eye(len(X))
+    L = np.linalg.cholesky(K)
+    beta = solve_triangular(L, y, lower=True)
+    return 0.5 * beta @ beta + np.sum(np.log(np.diag(L))) + 0.5 * len(X) * np.log(2 * np.pi)
+
+np.random.seed(42)
+X = np.linspace(-3, 3, 30).reshape(-1, 1)
+y = np.sin(X.ravel()) + 0.3 * np.sin(3 * X.ravel()) + 0.15 * np.random.randn(30)
+
+print(f"{'Kernel':<12} | {'log marg likelihood':>20}")
+for name, kernel in [('SE',         k_se),
+                      ('Matern-3/2', lambda X1, X2, sf, l: k_matern(X1, X2, sf, l, np.sqrt(3))),
+                      ('Matern-5/2', lambda X1, X2, sf, l: k_matern(X1, X2, sf, l, np.sqrt(5)))]:
+    res = minimize(neg_lml, x0=np.array([0.0, 0.0, np.log(0.15)]),
+                   args=(X, y, kernel), method='Nelder-Mead')
+    print(f"{name:<12} | {-res.fun:>20.3f}")
+# Expected: SE and Matern-5/2 score similarly (the truth is smooth); Matern-3/2 lower.
+```
 
 §5 takes the kernel as fixed (in functional form) and makes the hyperparameters into things we *learn* from the marginal likelihood.
 
