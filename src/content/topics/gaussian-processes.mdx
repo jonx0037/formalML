@@ -817,23 +817,140 @@ The §5 workflow is the standard recipe for fitting a GP in practice: pick a ker
 
 The Mercer expansion of §2.4 wrote a kernel as $k(\mathbf{x}, \mathbf{x}') = \sum_{i=1}^\infty \lambda_i \psi_i(\mathbf{x}) \psi_i(\mathbf{x}')$. Truncating at the top $m$ eigenvalues gives a rank-$m$ kernel approximation. The *Nyström approximation* is the practical version: pick $m \ll n$ *inducing inputs* $Z = \{\mathbf{z}_1, \ldots, \mathbf{z}_m\}$ (random subsample of $X$, or $k$-means clustering of $X$), define the inducing-block $\mathbf{K}_{mm}$, the cross-block $\mathbf{K}_{nm}$, and the training-block $\mathbf{K}$, and replace $\mathbf{K}$ with the rank-$m$ surrogate
 $$\hat{\mathbf{K}} \;:=\; \mathbf{K}_{nm}\, \mathbf{K}_{mm}^{-1}\, \mathbf{K}_{nm}^\top.$$
-Equivalently — the connection to [PCA and Low-Rank Approximation](/topics/pca-low-rank) — $\hat{\mathbf{K}}$ is the projection of $\mathbf{K}$ onto the column space of $\mathbf{K}_{nm}$. The truncation error is controlled by the discarded tail of the kernel-operator spectrum, which decays exponentially for analytic kernels and polynomially for the Matérn family; Drineas-Mahoney 2005 makes this precise.
+Equivalently — the connection to [PCA and Low-Rank Approximation](/topics/pca-low-rank) — $\hat{\mathbf{K}}$ is the projection of $\mathbf{K}$ onto the column space of $\mathbf{K}_{nm}$.
+
+<TheoremBlock type="proposition" number={6} title="Nyström approximation error (Drineas-Mahoney 2005)">
+Let $\mathbf{K} \in \mathbb{R}^{n \times n}$ be the training kernel matrix with eigenvalues $\lambda_1 \geq \lambda_2 \geq \cdots \geq \lambda_n \geq 0$, and let $\hat{\mathbf{K}} = \mathbf{K}_{nm} \mathbf{K}_{mm}^{-1} \mathbf{K}_{nm}^\top$ be the rank-$m$ Nyström approximation built from $m$ inducing inputs sampled uniformly at random from the training set. Then
+$$\mathbb{E}\bigl[\|\mathbf{K} - \hat{\mathbf{K}}\|_F^2\bigr] \;\leq\; \frac{n}{m} \sum_{i=m+1}^n \lambda_i^2,$$
+where $\|\cdot\|_F$ is the Frobenius norm and the expectation is over the random inducing-set selection.
+</TheoremBlock>
+
+We state Proposition 6 without proof; the matrix-concentration derivation (Drineas-Mahoney 2005, Theorem 1) is a direct application of the low-rank approximation theory in [PCA and Low-Rank Approximation](/topics/pca-low-rank). The bound is decreasing in both $m$ (more inducing points) and the spectral tail $\sum_{i>m} \lambda_i^2$ (faster eigenvalue decay).
+
+<TheoremBlock type="remark">
+*Spectral-tail decay rates.* The discarded-tail factor $\sum_{i>m} \lambda_i^2$ is what determines whether Nyström is a good approximation in practice. For analytic kernels (squared-exponential) the kernel-operator eigenvalues decay exponentially, so the bound is $O(\rho^m)$ for some $\rho < 1$ — small $m$ suffices. For Matérn-$\nu$ kernels the eigenvalues decay polynomially as $i^{-(2\nu/d + 1)}$, so the bound is $O(m^{-(4\nu/d + 1)})$ — Matérn-5/2 in $d = 1$ gives $O(m^{-21})$ which is practically negligible at $m = 50$, but Matérn-1/2 in $d = 10$ gives $O(m^{-1.2})$ which requires $m \approx 10^4$ for comparable accuracy.
+</TheoremBlock>
 
 Predictions through Nyström use $\hat{\mathbf{K}}$ in place of $\mathbf{K}$ with a Woodbury-identity simplification:
 $$\hat{\boldsymbol\mu}_* \;=\; \mathbf{K}_{*m}\,(\mathbf{K}_{mm} + \mathbf{K}_{nm}^\top \mathbf{K}_{nm} / \sigma_n^2)^{-1}\, \mathbf{K}_{nm}^\top \mathbf{y} / \sigma_n^2.$$
 Cost: $O(nm^2 + m^3)$ per fit, $O(nm)$ memory.
 
-The structural cost is that Nyström is a *kernel-matrix* approximation, not a *probabilistic-model* approximation. The implied modified GP has a degenerate kernel matrix and produces over-confident predictive variance. For predictions where uncertainty calibration matters, Nyström's variance is unreliable. Quiñonero-Candela and Rasmussen 2005 develop this critique in detail; SVGP was developed in response.
+```python
+# Nyström-approximated GP regression — O(nm^2 + m^3) per fit
+import numpy as np
+from scipy.linalg import solve_triangular
+
+def k_se(X1, X2, sigma_f=1.0, ell=0.6):
+    sq = np.sum(X1**2, axis=1, keepdims=True) + np.sum(X2**2, axis=1) - 2 * X1 @ X2.T
+    return sigma_f**2 * np.exp(-0.5 * sq / ell**2)
+
+def nystrom_predict(X_train, y_train, X_test, kernel_fn, inducing_idx, sigma_n=0.15):
+    """Predictive mean only — Nyström variance is unreliable, see §6.1 critique."""
+    Z = X_train[inducing_idx]
+    K_mm = kernel_fn(Z, Z) + 1e-6 * np.eye(len(Z))    # jitter for conditioning
+    K_nm = kernel_fn(X_train, Z)
+    K_starm = kernel_fn(X_test, Z)
+
+    # Woodbury-form inner system: A = K_mm + K_nm^T K_nm / sigma_n^2  (m x m)
+    A = K_mm + K_nm.T @ K_nm / sigma_n**2
+    L = np.linalg.cholesky(A)
+    rhs = K_nm.T @ y_train / sigma_n**2
+    alpha = solve_triangular(L.T, solve_triangular(L, rhs, lower=True))
+    return K_starm @ alpha
+
+# Demo on n = 500 training points with m = 50 inducing inputs (random subsample)
+np.random.seed(0)
+X_train = np.linspace(-3, 3, 500).reshape(-1, 1)
+y_train = np.sin(X_train.ravel()) + 0.3 * np.sin(3 * X_train.ravel()) + 0.15 * np.random.randn(500)
+X_test = np.linspace(-3, 3, 200).reshape(-1, 1)
+inducing = np.random.choice(500, size=50, replace=False)
+
+mean_nystrom = nystrom_predict(X_train, y_train, X_test, k_se, inducing)
+truth = np.sin(X_test.ravel()) + 0.3 * np.sin(3 * X_test.ravel())
+print(f"Nyström(m=50) MAE vs truth: {np.mean(np.abs(mean_nystrom - truth)):.4f}")
+# Expected: < 0.05 — Nyström tracks the truth closely for SE kernels at this regime.
+```
+
+The structural cost is that Nyström is a *kernel-matrix* approximation, not a *probabilistic-model* approximation. The implied modified GP has a degenerate kernel matrix and produces over-confident predictive variance — in particular, the Nyström "predictive variance" can underestimate the truth by orders of magnitude in the gaps between inducing points. For predictions where uncertainty calibration matters, Nyström's variance is unreliable. Quiñonero-Candela and Rasmussen 2005 develop this critique in detail; SVGP was developed in response.
 
 ### 6.2 Sparse variational GPs (SVGP)
 
 The modern answer is to wrap the inducing-point construction in the variational machinery of [Variational Inference](/topics/variational-inference). The construction is due to Titsias 2009; mini-batch SGD by Hensman et al. 2013 scales it to $n \sim 10^6$.
 
-Augment the model with $\mathbf{u} = (f(\mathbf{z}_1), \ldots, f(\mathbf{z}_m))^\top$. The variational family is parametrized over $\mathbf{u}$ alone: $q(\mathbf{u}) = \mathcal{N}(\mathbf{u} \mid \mathbf{m}, \mathbf{S})$, with $q(\mathbf{f}, \mathbf{u}) = p(\mathbf{f} \mid \mathbf{u})\, q(\mathbf{u})$. This factorization embeds the inducing-point assumption directly into the variational family. The ELBO becomes
-$$\mathrm{ELBO}(\mathbf{m}, \mathbf{S}, \boldsymbol\eta, Z) \;=\; \sum_{i=1}^n \mathbb{E}_{q(f_i)}\!\left[\log p(y_i \mid f_i)\right] \;-\; \mathrm{KL}\bigl(q(\mathbf{u})\, \|\, p(\mathbf{u})\bigr),$$
-with the data-fit term factorizing across training points (one univariate Gaussian expectation per point), allowing mini-batch stochastic gradients. Per-step cost: $O(nm^2 + m^3)$ full-batch, $O(bm^2 + m^3)$ at mini-batch size $b$.
+Augment the model with $\mathbf{u} = (f(\mathbf{z}_1), \ldots, f(\mathbf{z}_m))^\top$ — the latent function values at $m$ inducing inputs $Z$. The variational family is parametrized over $\mathbf{u}$ alone: $q(\mathbf{u}) = \mathcal{N}(\mathbf{u} \mid \mathbf{m}, \mathbf{S})$, with $q(\mathbf{f}, \mathbf{u}) = p(\mathbf{f} \mid \mathbf{u})\, q(\mathbf{u})$. This factorization embeds the inducing-point assumption directly into the variational family — only $\mathbf{u}$ has free posterior shape; given $\mathbf{u}$, the conditional $\mathbf{f} \mid \mathbf{u}$ matches the prior exactly.
 
-The variational predictive distribution is *calibrated*: overly-confident predictions are penalized by the KL term, and the construction generalizes immediately to non-Gaussian likelihoods (Bernoulli for classification, Poisson for counts) by replacing the data-fit term with the appropriate expected log-likelihood. SVGP is the substrate of essentially all modern scalable-GP work.
+<TheoremBlock type="proposition" number={7} title="SVGP ELBO factorization (Titsias 2009)">
+Let the model be the conjugate-Gaussian GP regression of §3 with augmented latent variables $\mathbf{u} = f(Z) \in \mathbb{R}^m$ at inducing inputs $Z$, and let the variational family be $q(\mathbf{f}, \mathbf{u}) = p(\mathbf{f} \mid \mathbf{u})\, q(\mathbf{u})$ with $q(\mathbf{u}) = \mathcal{N}(\mathbf{m}, \mathbf{S})$. Then the ELBO is
+$$\mathrm{ELBO}(\mathbf{m}, \mathbf{S}, \boldsymbol\eta, Z) \;=\; \sum_{i=1}^n \mathbb{E}_{q(f_i)}\!\left[\log p(y_i \mid f_i)\right] \;-\; \mathrm{KL}\bigl(q(\mathbf{u})\, \|\, p(\mathbf{u})\bigr),$$
+where the per-data-point variational marginal $q(f_i) = \int p(f_i \mid \mathbf{u})\, q(\mathbf{u})\, d\mathbf{u}$ is the univariate Gaussian
+$$q(f_i) \;=\; \mathcal{N}\!\left(\mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1} \mathbf{m},\; k(\mathbf{x}_i, \mathbf{x}_i) - \mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1} \mathbf{K}_{Z,i} + \mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1} \mathbf{S}\, \mathbf{K}_{ZZ}^{-1} \mathbf{K}_{Z,i}\right),$$
+with $\mathbf{K}_{i,Z}$ the $1 \times m$ row of cross-kernel evaluations $k(\mathbf{x}_i, \mathbf{z}_j)$ and $\mathbf{K}_{ZZ}$ the $m \times m$ inducing-block.
+</TheoremBlock>
+
+<TheoremBlock type="proof">
+Start from the standard ELBO identity for the variational distribution $q(\mathbf{f}, \mathbf{u})$ approximating the joint posterior $p(\mathbf{f}, \mathbf{u} \mid \mathbf{y})$:
+$$\mathrm{ELBO} \;=\; \mathbb{E}_{q(\mathbf{f}, \mathbf{u})}\!\left[\log \frac{p(\mathbf{y} \mid \mathbf{f})\, p(\mathbf{f} \mid \mathbf{u})\, p(\mathbf{u})}{q(\mathbf{f}, \mathbf{u})}\right].$$
+Substitute $q(\mathbf{f}, \mathbf{u}) = p(\mathbf{f} \mid \mathbf{u})\, q(\mathbf{u})$ — the $p(\mathbf{f} \mid \mathbf{u})$ factor in the numerator and denominator cancels, leaving
+$$\mathrm{ELBO} \;=\; \mathbb{E}_{q(\mathbf{f}, \mathbf{u})}\!\left[\log p(\mathbf{y} \mid \mathbf{f})\right] + \mathbb{E}_{q(\mathbf{u})}\!\left[\log \frac{p(\mathbf{u})}{q(\mathbf{u})}\right].$$
+The second expectation is exactly $-\mathrm{KL}(q(\mathbf{u}) \,\|\, p(\mathbf{u}))$, with closed form for the two Gaussians via the standard MVN-KL identity (see [KL Divergence](/topics/kl-divergence)).
+
+For the first expectation, the conditional-independence structure of the GP-regression likelihood gives $p(\mathbf{y} \mid \mathbf{f}) = \prod_{i=1}^n p(y_i \mid f_i)$, so $\log p(\mathbf{y} \mid \mathbf{f}) = \sum_i \log p(y_i \mid f_i)$. By linearity of expectation and the fact that $\log p(y_i \mid f_i)$ depends only on $f_i$:
+$$\mathbb{E}_{q(\mathbf{f}, \mathbf{u})}\!\left[\log p(\mathbf{y} \mid \mathbf{f})\right] \;=\; \sum_{i=1}^n \mathbb{E}_{q(f_i)}\!\left[\log p(y_i \mid f_i)\right],$$
+where $q(f_i) = \int p(f_i \mid \mathbf{u})\, q(\mathbf{u})\, d\mathbf{u}$ is the univariate marginal of the variational $q(\mathbf{f})$ at training input $\mathbf{x}_i$ (note: marginalization is over the joint, but each summand depends only on $f_i$, so we project onto the univariate marginal — the $q(f_i)$ for different $i$ are *not* independent under $q$, but the sum form follows from linearity, not independence).
+
+To compute $q(f_i)$ in closed form, recall that the GP prior conditional $p(f_i \mid \mathbf{u})$ is itself Gaussian — apply Lemma 1 from §3.2 with $\mathbf{a} = \mathbf{u}$ and $\mathbf{b} = f_i$:
+$$p(f_i \mid \mathbf{u}) \;=\; \mathcal{N}\!\left(\mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1} \mathbf{u},\; k(\mathbf{x}_i, \mathbf{x}_i) - \mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1} \mathbf{K}_{Z,i}\right).$$
+Now use the standard "marginal of a Gaussian conditional given a Gaussian prior" identity: if $\mathbf{u} \sim \mathcal{N}(\mathbf{m}, \mathbf{S})$ and $f_i \mid \mathbf{u} \sim \mathcal{N}(\mathbf{A}\mathbf{u}, \mathbf{B})$, then $f_i \sim \mathcal{N}(\mathbf{A}\mathbf{m},\, \mathbf{A}\mathbf{S}\mathbf{A}^\top + \mathbf{B})$. With $\mathbf{A} = \mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1}$ and $\mathbf{B} = k(\mathbf{x}_i, \mathbf{x}_i) - \mathbf{K}_{i,Z} \mathbf{K}_{ZZ}^{-1} \mathbf{K}_{Z,i}$, the marginal is the stated $q(f_i)$.
+</TheoremBlock>
+
+The data-fit term factorizes across training points (one univariate Gaussian expectation per point), allowing mini-batch stochastic gradients. Per-step cost: $O(nm^2 + m^3)$ full-batch, $O(bm^2 + m^3)$ at mini-batch size $b$. The variational predictive distribution is *calibrated*: overly-confident predictions are penalized by the KL term, and the construction generalizes immediately to non-Gaussian likelihoods (Bernoulli for classification, Poisson for counts) by replacing the data-fit term with the appropriate expected log-likelihood. SVGP is the substrate of essentially all modern scalable-GP work.
+
+```python
+# SVGP ELBO computation (Hensman et al. 2013) — pedagogical demo
+import numpy as np
+
+def k_se(X1, X2, sigma_f=1.0, ell=0.6):
+    sq = np.sum(X1**2, axis=1, keepdims=True) + np.sum(X2**2, axis=1) - 2 * X1 @ X2.T
+    return sigma_f**2 * np.exp(-0.5 * sq / ell**2)
+
+def svgp_elbo(X, y, Z, m_q, S_q, sigma_n=0.15):
+    """ELBO from Proposition 7 — works full-batch or mini-batch (scale data-fit by n/b)."""
+    K_zz = k_se(Z, Z) + 1e-6 * np.eye(len(Z))
+    K_xz = k_se(X, Z)
+    L_zz = np.linalg.cholesky(K_zz)
+    K_zz_inv = np.linalg.solve(K_zz, np.eye(len(Z)))
+    A = K_xz @ K_zz_inv                                    # n × m
+
+    # Per-point variational marginals q(f_i) per Proposition 7
+    mean_f = A @ m_q
+    var_f = (np.diag(k_se(X, X)) - np.sum(A * K_xz, axis=1)
+             + np.sum(A @ S_q * A, axis=1))
+
+    # Gaussian-likelihood data-fit term: E_q[log N(y_i | f_i, sigma_n^2)] for each point
+    data_fit = (-0.5 * np.log(2 * np.pi * sigma_n**2)
+                - 0.5 * ((y - mean_f)**2 + var_f) / sigma_n**2).sum()
+
+    # KL(q(u) || p(u)) where p(u) = N(0, K_zz). Standard MVN-KL identity.
+    log_det_K = 2 * np.sum(np.log(np.diag(L_zz)))
+    log_det_S = np.linalg.slogdet(S_q)[1]
+    kl = 0.5 * (log_det_K - log_det_S - len(Z)
+                + np.trace(K_zz_inv @ S_q) + m_q @ K_zz_inv @ m_q)
+    return data_fit - kl
+
+# Demo on n = 100 training points with m = 20 inducing points
+np.random.seed(0)
+X = np.linspace(-3, 3, 100).reshape(-1, 1)
+y = np.sin(X.ravel()) + 0.3 * np.sin(3 * X.ravel()) + 0.15 * np.random.randn(100)
+Z = np.linspace(-3, 3, 20).reshape(-1, 1)                # uniformly spaced inducing points
+
+# Initialize q(u) at the prior: m_q = 0, S_q = K_zz, gives KL = 0 by construction
+m_q = np.zeros(20)
+S_q = k_se(Z, Z) + 1e-6 * np.eye(20)
+elbo_init = svgp_elbo(X, y, Z, m_q, S_q)
+print(f"SVGP ELBO at q(u) = p(u): {elbo_init:.3f}  (KL = 0; ELBO = E_p[log p(y|f)] only)")
+# Real fits jointly optimize (m_q, S_q, Z, kernel hyperparams) by SGD on this objective.
+# Hensman et al. 2013 scales this to n ~ 10^6 with mini-batch size b ~ 1000.
+```
 
 ### 6.3 Random Fourier features
 
