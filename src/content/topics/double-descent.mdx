@@ -452,7 +452,7 @@ The classical bias-variance trade-off is the empirical observation that as we in
 <Figure
   src="/images/topics/double-descent/02_classical_u_curve.png"
   alt="Classical bias-variance decomposition. Bias², variance, and total on a log y-scale, polynomial regression in Legendre basis on a noisy sine wave, degree d from 0 to 15."
-  caption="Figure 2 — The classical U. Bias², variance, and total for polynomial regression in the Legendre basis on n = 100 noisy samples of sin(πx) with σ = 0.2. Bias drops in a staircase pattern as odd-degree polynomials become available; variance grows roughly linearly with d; the total has a clear minimum at d = 5."
+  caption="Figure 2 — The classical U. Bias², variance, and total for polynomial regression in the Legendre basis on n = 100 noisy samples of sin(πx) with σ = 0.2. Bias drops in a staircase pattern as odd-degree polynomials become available; variance stays low up to d ≈ 10 and then climbs steeply; the total has a clear minimum at d = 5."
 />
 
 <ClassicalBiasVariance client:only="react" />
@@ -462,7 +462,7 @@ We sample $n = 100$ training points $X_i \sim \mathrm{Uniform}(-1, 1)$ and obser
 Three things stand out in Figure 2:
 
 - **Bias drops in two steps.** From $d = 0$ to $d = 1$ and again from $d = 2$ to $d = 3$ and from $d = 4$ to $d = 5$, with plateaus between. The target $\sin(\pi x)$ is an odd function, so even-degree Legendre polynomials don't contribute to its approximation; adding an even-degree term doesn't reduce bias. This staircase pattern is a nice illustration that bias depends on how well the model class can approximate $f^*$, not on the raw parameter count.
-- **Variance grows roughly linearly with $d$.** From $\approx 0.006$ at $d = 0$ to $\approx 0.16$ at $d = 15$. The per-feature variance contribution is approximately $\sigma^{2} / n$ when features are well-conditioned, and we have $d + 1$ features at degree $d$.
+- **Variance stays low, then climbs steeply with $d$.** It sits between $\approx 0.002$ and $\approx 0.01$ up to $d \approx 10$ ($\approx 0.005$ at $d = 0$), then rises through $0.02$, $0.04$, and $0.11$ to $\approx 0.27$ at $d = 15$.
 - **Total has a clear minimum.** At $d = 5$, where bias has dropped below the noise floor and variance is still small. By $d = 15$, total excess risk is two orders of magnitude above the minimum — variance has taken over. This is the classical U.
 
 This is the picture the U-curve has stood for since at least Geman, Bienenstock, and Doursat (1992), and it is exactly the right picture for the regime we're plotting. The textbook recommendation that follows — pick the model complexity that minimizes test error, or use cross-validation to estimate it — is correct in this regime and remains the operating assumption for most of statistics.
@@ -558,7 +558,7 @@ $$
 
 This sum is dominated by the smallest singular value $s_n$. If $s_n$ is order $1$, the trace is order $n$ and the noise amplification is modest. If $s_n$ is order $\delta$ for small $\delta$, the trace is order $\delta^{-2}$ and the amplification is huge.
 
-For square iid Gaussian $X$, the smallest singular value has the distribution analyzed by Edelman (1988): $s_n$ scales as $1/\sqrt{n}$ in expectation, with substantial fluctuations. So $\mathbb{E}[\|\hat\beta - \beta^{*}\|^{2}]$ is of order $\sigma^{2} n^{2}$ — enormous noise amplification, growing with sample size rather than shrinking.
+For square iid Gaussian $X$, the smallest singular value has the distribution analyzed by Edelman (1988): $s_n$ scales as $1/\sqrt{n}$ in expectation, with substantial fluctuations. So, conditional on $X$, the squared error $\sigma^{2} \sum_i s_i^{-2}$ typically runs to about $4\sigma^{2} n$, and averaged over $X$ it is infinite at $p = n$ — enormous noise amplification, growing with sample size rather than shrinking.
 
 The geometric reading: when $X$ is square and just barely invertible, $X^{-1}\varepsilon$ amplifies the noise vector by $1/s_n$ along the direction of $X$'s least-stable singular vector. Even when $\varepsilon$ has typical Gaussian magnitude, $X^{-1}\varepsilon$ has wild magnitude in that one direction. The fitted $\hat\beta$ inherits the wildness, and the predicted $\hat f(x) = x^{\top}\hat\beta$ inherits it at a random test point.
 
@@ -1358,7 +1358,7 @@ Five things about this implementation matter.
 
 **The order of factors matters for cost.** SVD has complexity $O(\min(n, p) \cdot \max(n, p)^{2})$. `full_matrices=False` is essential for the wide case.
 
-**The trailing $V^{\top} \cdot$ rather than full matrix product.** The pseudoinverse as a matrix-matrix product is $O(\min(n, p)^{2} \cdot p)$; via three matrix-vector products is $O(np \cdot \min(n, p))$. For $n, p \sim 10^{3}$ this is a 1000× speedup.
+**The trailing $V^{\top} \cdot$ rather than full matrix product.** Forming the pseudoinverse explicitly as the $p \times n$ matrix $V\, \mathrm{diag}(s^{-1})\, U^{\top}$ and then multiplying by $y$ costs $O(np \cdot \min(n, p))$; once the SVD is in hand, applying its factors to $y$ as three matrix-vector products costs only $O(np)$. For $n, p \sim 10^{3}$ that application step is about 1000× cheaper; the SVD itself costs the same either way.
 
 **Relation to ridge.** The rcond truncation is a hard cutoff; ridge at $\lambda = (\mathrm{rcond} \cdot s_{\max})^{2}$ is the smooth (soft) version of the same cutoff. The two agree on directions far above or far below the threshold and differ near it.
 
