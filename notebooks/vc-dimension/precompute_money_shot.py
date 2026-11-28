@@ -9,19 +9,27 @@ Outputs (dual-written):
     panel_d_rademacher_at_n_20: { half_plane: {...}, rectangle: {...} }
   }
 
-Combines four protocols on the half-planes and axis-rectangles anchor classes.
-Brief §10 specifies the four-protocol Monte Carlo with explicit assert checks.
+This script reproduces notebook cell 81 (01_vc_dimension.ipynb, §10.5) exactly:
+the same single `rng_main = default_rng(20260513)` stream consumed in the same
+order, the same ERM fits, the same grids and replicate counts. Panel B stores
+the worst-case gap over B = 30 replicates; Panel C uses the notebook's 30-point
+log grid on [30, 2000] with 50 trials per n; Panel D uses the notebook's
+half-plane angle sweep. `main()` asserts the result against the numbers the
+notebook cell prints, so the widget and the article's figure come from one run.
 
-Runtime: ~35 s on a 2020-era laptop.
+Runtime: ~1–2 min on a 2020-era laptop (Protocol 3 dominates).
 """
 from __future__ import annotations
 
+import itertools
 import json
 import math
+import warnings
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy.special import comb
 from sklearn.svm import LinearSVC
 
 SEED = 20260513
@@ -31,6 +39,14 @@ OUT_DIRS = [
     REPO_ROOT / "src" / "data" / "sampleData" / SLUG,
     REPO_ROOT / "public" / "sample-data" / SLUG,
 ]
+
+# Numbers printed by notebook cell 81 (the published figure's run).
+NOTEBOOK_PROTOCOL_1 = [(5, 22, 26, 23, 31), (10, 92, 176, 136, 386),
+                       (15, 212, 576, 602, 1941), (20, 382, 1351, 1744, 6196)]
+NOTEBOOK_PROTOCOL_2_HP = [0.094, 0.052, 0.032, 0.017, 0.007, 0.003]
+NOTEBOOK_PROTOCOL_2_RECT = [0.164, 0.156, 0.073, 0.030, 0.021, 0.014]
+NOTEBOOK_PROTOCOL_3 = {0.10: (30, 72), 0.05: (54, 148), 0.02: (171, 352)}
+NOTEBOOK_PROTOCOL_4 = {"hp": 0.2644, "rect": 0.2961}
 
 
 def _to_jsonable(obj: Any) -> Any:
@@ -49,354 +65,226 @@ def _to_jsonable(obj: Any) -> Any:
     return obj
 
 
-def comb(n: int, k: int) -> int:
-    return math.comb(n, k)
-
-
-def sauer_shelah_binom_sum(n: int, d: int) -> int:
-    return sum(comb(n, i) for i in range(min(d, n) + 1))
-
-
-def ftsl_bound(n: int, d: int, delta: float) -> float:
-    return math.sqrt(8 * (d * math.log(2 * math.e * n / d) + math.log(4 / delta)) / n)
-
-
-def realizable_sc(eps: float, delta: float, d: int) -> int:
-    return math.ceil(8 * (d * math.log(2 * math.e / eps) + math.log(2 / delta)) / eps)
-
-
 # -----------------------------------------------------------------------------
-# Data generators (the two anchor classes from §10.1).
+# Helpers copied from the notebook (cells 25, 50, 58, 75, 81).
 # -----------------------------------------------------------------------------
 
 
-def sample_half_plane(rng: np.random.Generator, n: int) -> tuple[np.ndarray, np.ndarray]:
-    X = rng.uniform(0, 1, size=(n, 2))
-    y = (X[:, 1] > X[:, 0] + 0.2).astype(np.int8)
-    return X, y
+def pi_halfplane(n: int) -> int:
+    return n * n - n + 2 if n >= 1 else 1
 
 
-def sample_rectangle(rng: np.random.Generator, n: int) -> tuple[np.ndarray, np.ndarray]:
-    X = rng.uniform(0, 1, size=(n, 2))
-    y = ((X[:, 0] >= 0.3) & (X[:, 0] <= 0.7) & (X[:, 1] >= 0.3) & (X[:, 1] <= 0.7)).astype(np.int8)
-    return X, y
+def rectangle_realizes(S: np.ndarray, target: np.ndarray) -> bool:
+    T_mask = target.astype(bool)
+    if not T_mask.any():
+        return True
+    T_pts = S[T_mask]
+    box_min = T_pts.min(axis=0)
+    box_max = T_pts.max(axis=0)
+    not_T = S[~T_mask]
+    if not_T.size == 0:
+        return True
+    inside = np.all((not_T >= box_min) & (not_T <= box_max), axis=1)
+    return not inside.any()
 
 
-# -----------------------------------------------------------------------------
-# ERM helpers
-# -----------------------------------------------------------------------------
-
-
-def fit_half_plane(X: np.ndarray, y: np.ndarray) -> Any:
-    if len(np.unique(y)) < 2:
-        # Degenerate: return a constant classifier.
-        class Const:
-            def __init__(self, c: int) -> None:
-                self.c = c
-            def predict(self, Xq: np.ndarray) -> np.ndarray:
-                return np.full(len(Xq), self.c, dtype=np.int8)
-        return Const(int(y[0]) if len(y) else 0)
-    clf = LinearSVC(C=1e6, dual=False, max_iter=10_000)
-    clf.fit(X, y)
-    return clf
-
-
-def fit_rectangle(X: np.ndarray, y: np.ndarray) -> Any:
-    """ERM rectangle: smallest enclosing axis-rectangle of positive class.
-    Returns a callable that classifies new points."""
-    pos = X[y == 1]
-    if len(pos) == 0:
-        x_lo = y_lo = float("inf")
-        x_hi = y_hi = float("-inf")
-    else:
-        x_lo, y_lo = pos.min(axis=0)
-        x_hi, y_hi = pos.max(axis=0)
-
-    class Rect:
-        def predict(self, Xq: np.ndarray) -> np.ndarray:
-            in_box = (Xq[:, 0] >= x_lo) & (Xq[:, 0] <= x_hi) & (Xq[:, 1] >= y_lo) & (Xq[:, 1] <= y_hi)
-            return in_box.astype(np.int8)
-
-    return Rect()
-
-
-# -----------------------------------------------------------------------------
-# Brute-force restriction enumerators for Protocol 1.
-# -----------------------------------------------------------------------------
-
-
-def enumerate_rect_dichotomies(points: np.ndarray) -> int:
-    n = len(points)
-    realized = 0
-    for mask in range(1 << n):
-        labels = np.array([(mask >> i) & 1 for i in range(n)], dtype=np.int8)
-        pos = points[labels == 1]
-        neg = points[labels == 0]
-        if len(pos) == 0:
-            realized += 1
-            continue
-        x_lo, y_lo = pos.min(axis=0)
-        x_hi, y_hi = pos.max(axis=0)
-        if len(neg) == 0:
-            realized += 1
-            continue
-        in_box = (neg[:, 0] >= x_lo) & (neg[:, 0] <= x_hi) & (neg[:, 1] >= y_lo) & (neg[:, 1] <= y_hi)
-        if not in_box.any():
-            realized += 1
+def realized_labelings_rectangle(S: np.ndarray) -> list[np.ndarray]:
+    n = S.shape[0]
+    realized = []
+    for t in itertools.product([0, 1], repeat=n):
+        t_arr = np.asarray(t, dtype=int)
+        if rectangle_realizes(S, t_arr):
+            realized.append(t_arr)
     return realized
 
 
-# Half-plane dichotomies via Cover (1965)'s O(n^d) construction.
-# Each non-trivial dichotomy is determined by the line through some pair of
-# support points; that line gives 2 sign assignments. Plus the all-0 and all-1
-# trivial dichotomies. This is O(n^2) candidate hyperplanes for d=2.
-def enumerate_hp_dichotomies(points: np.ndarray) -> int:
-    return len(enumerate_hp_label_vectors(points))
+def sauer_shelah_bound(n: int, d: int) -> int:
+    return int(sum(comb(n, i, exact=True) for i in range(d + 1)))
+
+
+def ftsl_bound(n: int, d: int, delta: float = 0.05) -> float:
+    return float(np.sqrt(8.0 * (d * np.log(2 * np.e * n / d) + np.log(4.0 / delta)) / n))
+
+
+def n_realizable(eps: float, d: int, delta: float) -> float:
+    return 8.0 * (d * np.log(2 * np.e / eps) + np.log(2 / delta)) / eps
+
+
+def half_plane_data(n: int, rng: np.random.Generator):
+    X = rng.uniform(0.0, 1.0, size=(n, 2))
+    y = (X[:, 1] > X[:, 0] + 0.2).astype(int)
+    return X, y
+
+
+def rectangle_data(n: int, rng: np.random.Generator):
+    X = rng.uniform(0.0, 1.0, size=(n, 2))
+    y = ((X[:, 0] >= 0.3) & (X[:, 0] <= 0.7) &
+         (X[:, 1] >= 0.3) & (X[:, 1] <= 0.7)).astype(int)
+    return X, y
+
+
+def erm_halfplane(X, y):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        clf = LinearSVC(C=1e6, max_iter=10000, dual="auto", tol=1e-6).fit(X, y)
+    return clf
+
+
+def erm_rectangle(X, y):
+    if y.sum() == 0:
+        return (np.array([1.5, 1.5]), np.array([2.0, 2.0]))
+    X_pos = X[y == 1]
+    return (X_pos.min(axis=0), X_pos.max(axis=0))
+
+
+def predict_rectangle(box, X):
+    box_min, box_max = box
+    return np.all((X >= box_min) & (X <= box_max), axis=1).astype(int)
 
 
 # -----------------------------------------------------------------------------
-# Empirical Rademacher (Protocol 4).
-# -----------------------------------------------------------------------------
-
-
-def enumerate_hp_label_vectors(points: np.ndarray) -> np.ndarray:
-    """Enumerate all distinct half-plane dichotomies on points via Cover (1965).
-
-    Each dichotomy realizable by a half-plane corresponds to a directed line in
-    the plane; rotating the line generates all O(n^2) sign-vector patterns plus
-    the two trivial constants. Concretely, for each *direction* w (normal vector
-    perpendicular to one of the C(n, 2) pair-connecting lines, plus a few
-    random extra directions), we compute the projection of points onto w and
-    consider every threshold falling between consecutive projections.
-    """
-    n = len(points)
-    seen: set[tuple[int, ...]] = set()
-    rows: list[np.ndarray] = []
-
-    def record(lbl: np.ndarray) -> None:
-        key = tuple(int(v) for v in lbl)
-        if key not in seen:
-            seen.add(key)
-            rows.append(lbl.astype(np.float64))
-
-    # Trivial dichotomies
-    record(np.zeros(n, dtype=np.int8))
-    record(np.ones(n, dtype=np.int8))
-
-    # For each pair (i, j), the perpendicular to the segment i->j gives a
-    # candidate direction; the threshold sweeps every gap between projections.
-    EPS = 1e-9
-    directions: list[np.ndarray] = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            dx = points[j] - points[i]
-            norm = np.linalg.norm(dx)
-            if norm < EPS:
-                continue
-            # Perpendicular direction (rotate by 90°)
-            w = np.array([-dx[1], dx[0]]) / norm
-            directions.append(w)
-            directions.append(-w)
-    # Also include the original directions (along i->j) — useful when threshold
-    # passes through point i or j.
-    for i in range(n):
-        for j in range(i + 1, n):
-            dx = points[j] - points[i]
-            norm = np.linalg.norm(dx)
-            if norm < EPS:
-                continue
-            directions.append(dx / norm)
-            directions.append(-dx / norm)
-
-    for w in directions:
-        proj = points @ w
-        order = np.argsort(proj)
-        sorted_proj = proj[order]
-        # Threshold below all projections gives all-0 (or all-1 for the flipped sign).
-        for k in range(n + 1):
-            # Threshold between sorted_proj[k-1] and sorted_proj[k] (or at the extremes).
-            if k == 0:
-                t = sorted_proj[0] - 1.0
-            elif k == n:
-                t = sorted_proj[-1] + 1.0
-            else:
-                t = (sorted_proj[k - 1] + sorted_proj[k]) / 2
-            labels = (proj >= t).astype(np.int8)
-            record(labels)
-            labels_flip = 1 - labels
-            record(labels_flip)
-    return np.array(rows)
-
-
-def enumerate_rect_label_vectors(points: np.ndarray) -> np.ndarray:
-    n = len(points)
-    rows: list[np.ndarray] = []
-    for mask in range(1 << n):
-        labels = np.array([(mask >> i) & 1 for i in range(n)], dtype=np.int8)
-        pos = points[labels == 1]
-        neg = points[labels == 0]
-        if len(pos) == 0:
-            rows.append(labels.astype(np.float64))
-            continue
-        x_lo, y_lo = pos.min(axis=0)
-        x_hi, y_hi = pos.max(axis=0)
-        if len(neg) == 0:
-            rows.append(labels.astype(np.float64))
-            continue
-        in_box = (neg[:, 0] >= x_lo) & (neg[:, 0] <= x_hi) & (neg[:, 1] >= y_lo) & (neg[:, 1] <= y_hi)
-        if not in_box.any():
-            rows.append(labels.astype(np.float64))
-    return np.array(rows)
-
-
-def empirical_rademacher(H: np.ndarray, B: int, rng: np.random.Generator) -> float:
-    n = H.shape[1]
-    sigmas = rng.choice([-1.0, 1.0], size=(B, n))
-    sup = (sigmas @ H.T / n).max(axis=1)
-    return float(sup.mean())
-
-
-# -----------------------------------------------------------------------------
-# Main protocol orchestrator.
+# Main protocol orchestrator (notebook cell 81, same RNG order).
 # -----------------------------------------------------------------------------
 
 
 def main() -> None:
-    rng = np.random.default_rng(SEED)
     delta = 0.05
-    n_test = 30_000
+    TEST_N = 30000
+    rng_main = np.random.default_rng(SEED)
+    X_test_hp, y_test_hp = half_plane_data(TEST_N, rng_main)
+    X_test_rect, y_test_rect = rectangle_data(TEST_N, rng_main)
 
-    # ============================================================
-    # Protocol 1: Growth-function check at n in {5, 10, 15, 20}.
-    # ============================================================
+    # Protocol 1: growth-function check.
     print("=== Protocol 1: Growth-function check ===")
     panel_a_hp: list[dict[str, Any]] = []
     panel_a_rect: list[dict[str, Any]] = []
+    pi_results = []
     for n in (5, 10, 15, 20):
-        pts = rng.uniform(0, 1, size=(n, 2))
-        # Half-plane: closed form
-        pi_hp = n * n - n + 2
-        # Cap by enumerator (sanity) at n <= 15 only
-        pi_rect = enumerate_rect_dichotomies(pts) if n <= 20 else None
-        ss_hp = sauer_shelah_binom_sum(n, 3)
-        ss_rect = sauer_shelah_binom_sum(n, 4)
-        panel_a_hp.append({"n": n, "Pi": pi_hp, "SS_ceiling_d3": ss_hp})
-        panel_a_rect.append({"n": n, "Pi": pi_rect, "SS_ceiling_d4": ss_rect})
-        print(f"  n={n:>3d}  HP Pi={pi_hp:>5d}  SS_HP={ss_hp:>5d}  rect Pi={pi_rect:>6d}  SS_rect={ss_rect:>6d}")
-        # Brief §10.5 assertion: Pi_rect <= SS_ceiling.
-        assert pi_rect <= ss_rect, f"Sauer-Shelah ceiling violated at n={n}"
+        pi_hp_emp = pi_halfplane(n)
+        pi_hp_ss = sauer_shelah_bound(n, 3)
+        S_rect = rng_main.uniform(0.0, 1.0, size=(n, 2))
+        pi_rect_emp = int(sum(rectangle_realizes(S_rect, np.asarray(t, dtype=int))
+                              for t in itertools.product([0, 1], repeat=n)))
+        pi_rect_ss = sauer_shelah_bound(n, 4)
+        assert pi_hp_emp <= pi_hp_ss and pi_rect_emp <= pi_rect_ss
+        pi_results.append((n, pi_hp_emp, pi_hp_ss, pi_rect_emp, pi_rect_ss))
+        panel_a_hp.append({"n": n, "Pi": pi_hp_emp, "SS_ceiling_d3": pi_hp_ss})
+        panel_a_rect.append({"n": n, "Pi": pi_rect_emp, "SS_ceiling_d4": pi_rect_ss})
+        print(f"  n={n:>3d}  HP Pi={pi_hp_emp:>5d}  SS_HP={pi_hp_ss:>5d}  "
+              f"rect Pi={pi_rect_emp:>6d}  SS_rect={pi_rect_ss:>6d}")
+    assert pi_results == NOTEBOOK_PROTOCOL_1, pi_results
 
-    # ============================================================
-    # Protocol 2: FTSL envelope vs empirical gap.
-    # ============================================================
-    print("\n=== Protocol 2: FTSL envelope vs empirical gap ===")
-    X_test_hp, y_test_hp = sample_half_plane(rng, n_test)
-    X_test_rect, y_test_rect = sample_rectangle(rng, n_test)
-    replicates = 15
+    # Protocol 2: FTSL envelope vs empirical worst-case gap.
+    print("\n=== Protocol 2: FTSL envelope vs empirical worst-case gap ===")
+    N_GAP_GRID = [30, 60, 120, 250, 500, 1000]
+    B_GAP = 30
+    gap_hp = np.zeros((len(N_GAP_GRID), B_GAP))
+    gap_rect = np.zeros((len(N_GAP_GRID), B_GAP))
+    for i, n in enumerate(N_GAP_GRID):
+        for b in range(B_GAP):
+            X_train, y_train = half_plane_data(n, rng_main)
+            clf = erm_halfplane(X_train, y_train)
+            train_err = (clf.predict(X_train) != y_train).mean()
+            test_err = (clf.predict(X_test_hp) != y_test_hp).mean()
+            gap_hp[i, b] = abs(test_err - train_err)
+            X_train_r, y_train_r = rectangle_data(n, rng_main)
+            box = erm_rectangle(X_train_r, y_train_r)
+            train_err_r = (predict_rectangle(box, X_train_r) != y_train_r).mean()
+            test_err_r = (predict_rectangle(box, X_test_rect) != y_test_rect).mean()
+            gap_rect[i, b] = abs(test_err_r - train_err_r)
+    worst_hp = gap_hp.max(axis=1)
+    worst_rect = gap_rect.max(axis=1)
     panel_b_hp: list[dict[str, Any]] = []
     panel_b_rect: list[dict[str, Any]] = []
-    for n in (30, 60, 120, 250, 500, 1000):
-        gaps_hp: list[float] = []
-        gaps_rect: list[float] = []
-        for _ in range(replicates):
-            X_tr_hp, y_tr_hp = sample_half_plane(rng, n)
-            X_tr_rect, y_tr_rect = sample_rectangle(rng, n)
-            clf_hp = fit_half_plane(X_tr_hp, y_tr_hp)
-            clf_rect = fit_rectangle(X_tr_rect, y_tr_rect)
-            tr_err_hp = float(np.mean(clf_hp.predict(X_tr_hp) != y_tr_hp))
-            te_err_hp = float(np.mean(clf_hp.predict(X_test_hp) != y_test_hp))
-            tr_err_rect = float(np.mean(clf_rect.predict(X_tr_rect) != y_tr_rect))
-            te_err_rect = float(np.mean(clf_rect.predict(X_test_rect) != y_test_rect))
-            gaps_hp.append(abs(te_err_hp - tr_err_hp))
-            gaps_rect.append(abs(te_err_rect - tr_err_rect))
-        bound_hp = ftsl_bound(n, 3, delta)
-        bound_rect = ftsl_bound(n, 4, delta)
-        emp_hp = float(np.mean(gaps_hp))
-        emp_rect = float(np.mean(gaps_rect))
-        panel_b_hp.append({"n": n, "bound": bound_hp, "empirical": emp_hp})
-        panel_b_rect.append({"n": n, "bound": bound_rect, "empirical": emp_rect})
-        print(f"  n={n:>5d}  HP bound={bound_hp:.3f} emp={emp_hp:.3f}   rect bound={bound_rect:.3f} emp={emp_rect:.3f}")
-        # Brief §10.5 assertion: empirical << bound.
-        assert emp_hp <= bound_hp * 2.0, f"HP empirical exceeds 2x bound at n={n}: {emp_hp} > 2*{bound_hp}"
-        assert emp_rect <= bound_rect * 2.0, f"Rect empirical exceeds 2x bound at n={n}"
+    for i, n in enumerate(N_GAP_GRID):
+        b_hp, b_rect = ftsl_bound(n, 3, delta), ftsl_bound(n, 4, delta)
+        assert worst_hp[i] <= b_hp + 1e-3 and worst_rect[i] <= b_rect + 1e-3
+        panel_b_hp.append({"n": n, "bound": b_hp, "empirical": float(worst_hp[i])})
+        panel_b_rect.append({"n": n, "bound": b_rect, "empirical": float(worst_rect[i])})
+        print(f"  n={n:>5d}  HP bound={b_hp:.3f} worst={worst_hp[i]:.3f}   "
+              f"rect bound={b_rect:.3f} worst={worst_rect[i]:.3f}")
+    # Compare as the notebook prints them (f"{v:.3f}").
+    assert [f"{v:.3f}" for v in worst_hp] == [f"{v:.3f}" for v in NOTEBOOK_PROTOCOL_2_HP], worst_hp
+    assert [f"{v:.3f}" for v in worst_rect] == [f"{v:.3f}" for v in NOTEBOOK_PROTOCOL_2_RECT], worst_rect
 
-    # ============================================================
-    # Protocol 3: Realizable sample-complexity.
-    # ============================================================
+    # Protocol 3: realizable sample complexity.
     print("\n=== Protocol 3: Realizable sample-complexity at delta=0.05 ===")
+    EPS_LIST = [0.10, 0.05, 0.02]
+    N_SC_GRID = np.unique(np.round(np.logspace(np.log10(30), np.log10(2000), 30)).astype(int))
+    B_SC = 50
+    emp_hp: dict[float, int] = {}
+    emp_rect: dict[float, int] = {}
+    for n in N_SC_GRID:
+        err_hp = []
+        err_rect = []
+        for _ in range(B_SC):
+            X_tr, y_tr = half_plane_data(int(n), rng_main)
+            clf = erm_halfplane(X_tr, y_tr)
+            err_hp.append((clf.predict(X_test_hp) != y_test_hp).mean())
+            X_tr_r, y_tr_r = rectangle_data(int(n), rng_main)
+            box = erm_rectangle(X_tr_r, y_tr_r)
+            err_rect.append((predict_rectangle(box, X_test_rect) != y_test_rect).mean())
+        for eps in EPS_LIST:
+            if np.mean(np.array(err_hp) <= eps) >= 1 - delta and eps not in emp_hp:
+                emp_hp[eps] = int(n)
+            if np.mean(np.array(err_rect) <= eps) >= 1 - delta and eps not in emp_rect:
+                emp_rect[eps] = int(n)
     panel_c: list[dict[str, Any]] = []
-    for eps in (0.10, 0.05, 0.02):
-        n_th_hp = realizable_sc(eps, delta, 3)
-        n_th_rect = realizable_sc(eps, delta, 4)
-        # Empirical: smallest n where 95% of replicates achieve R(h_hat) <= eps.
-        emp_hp = None
-        emp_rect = None
-        for n_try in (30, 50, 80, 130, 200, 320, 500, 800, 1300, 2000):
-            successes_hp = 0
-            successes_rect = 0
-            trials = 40
-            for _ in range(trials):
-                X_tr_hp, y_tr_hp = sample_half_plane(rng, n_try)
-                X_tr_rect, y_tr_rect = sample_rectangle(rng, n_try)
-                clf_hp = fit_half_plane(X_tr_hp, y_tr_hp)
-                clf_rect = fit_rectangle(X_tr_rect, y_tr_rect)
-                R_hp = float(np.mean(clf_hp.predict(X_test_hp) != y_test_hp))
-                R_rect = float(np.mean(clf_rect.predict(X_test_rect) != y_test_rect))
-                if R_hp <= eps:
-                    successes_hp += 1
-                if R_rect <= eps:
-                    successes_rect += 1
-            if emp_hp is None and successes_hp / trials >= 0.95:
-                emp_hp = n_try
-            if emp_rect is None and successes_rect / trials >= 0.95:
-                emp_rect = n_try
-            if emp_hp is not None and emp_rect is not None:
-                break
-        panel_c.append(
-            {
-                "eps": eps,
-                "n_emp_HP": emp_hp,
-                "n_th_HP": n_th_hp,
-                "n_emp_rect": emp_rect,
-                "n_th_rect": n_th_rect,
-            }
-        )
-        print(f"  eps={eps:.3f}  HP emp={emp_hp} theo={n_th_hp}   rect emp={emp_rect} theo={n_th_rect}")
+    for eps in EPS_LIST:
+        row = {
+            "eps": eps,
+            "n_emp_HP": emp_hp.get(eps),
+            "n_th_HP": n_realizable(eps, 3, delta),
+            "n_emp_rect": emp_rect.get(eps),
+            "n_th_rect": n_realizable(eps, 4, delta),
+        }
+        panel_c.append(row)
+        print(f"  eps={eps:.3f}  HP emp={row['n_emp_HP']} theo={row['n_th_HP']:.0f}   "
+              f"rect emp={row['n_emp_rect']} theo={row['n_th_rect']:.0f}")
+        assert (row["n_emp_HP"], row["n_emp_rect"]) == NOTEBOOK_PROTOCOL_3[eps], row
 
-    # ============================================================
-    # Protocol 4: Empirical Rademacher at n = 20.
-    # ============================================================
+    # Protocol 4: empirical Rademacher at n = 20.
     print("\n=== Protocol 4: Rademacher complexity at n = 20 ===")
-    n_rad = 20
-    pts_rad = rng.uniform(0, 1, size=(n_rad, 2))
-    H_hp = enumerate_hp_label_vectors(pts_rad)
-    H_rect = enumerate_rect_label_vectors(pts_rad)
-    B = 2000
-    rad_hp = empirical_rademacher(H_hp, B, rng)
-    rad_rect = empirical_rademacher(H_rect, B, rng)
-    ss_hp = math.sqrt(2 * 3 * math.log(math.e * n_rad / 3) / n_rad)
-    ss_rect = math.sqrt(2 * 4 * math.log(math.e * n_rad / 4) / n_rad)
+    N_RAD = 20
+    S_hp_rad = rng_main.uniform(0.0, 1.0, size=(N_RAD, 2))
+    S_rect_rad = rng_main.uniform(0.0, 1.0, size=(N_RAD, 2))
+    hp_labelings = set()
+    for w_angle in np.linspace(0, np.pi, 90, endpoint=False):
+        w = np.array([np.cos(w_angle), np.sin(w_angle)])
+        proj = S_hp_rad @ w
+        for off in np.unique(np.concatenate([[proj.min() - 0.1, proj.max() + 0.1],
+                                              (proj[:, None] + proj[None, :]).ravel() / 2])):
+            labels = (proj >= off).astype(int)
+            hp_labelings.add(tuple(labels))
+            hp_labelings.add(tuple(1 - labels))
+    hp_arr = np.array(list(hp_labelings))
+    rect_arr = np.array(realized_labelings_rectangle(S_rect_rad))
+    sigmas = rng_main.choice([-1, 1], size=(2000, N_RAD))
+    rad_hp = float((sigmas @ hp_arr.T).max(axis=1).mean() / N_RAD)
+    rad_rect = float((sigmas @ rect_arr.T).max(axis=1).mean() / N_RAD)
+    ss_hp = float(np.sqrt(2 * 3 * np.log(np.e * N_RAD / 3) / N_RAD))
+    ss_rect = float(np.sqrt(2 * 4 * np.log(np.e * N_RAD / 4) / N_RAD))
+    print(f"  half-planes:  empirical={rad_hp:.4f}  SS bound={ss_hp:.4f}  |H_S|={len(hp_arr)}")
+    print(f"  rectangles:   empirical={rad_rect:.4f}  SS bound={ss_rect:.4f}  |H_S|={len(rect_arr)}")
+    assert f"{rad_hp:.4f}" == f"{NOTEBOOK_PROTOCOL_4['hp']:.4f}", rad_hp
+    assert f"{rad_rect:.4f}" == f"{NOTEBOOK_PROTOCOL_4['rect']:.4f}", rad_rect
+    assert rad_hp <= ss_hp and rad_rect <= ss_rect
     panel_d = {
-        "n": n_rad,
-        "half_plane": {"empirical": rad_hp, "restricted_size": int(len(H_hp)), "ss_bound": ss_hp},
-        "rectangle": {"empirical": rad_rect, "restricted_size": int(len(H_rect)), "ss_bound": ss_rect},
+        "n": N_RAD,
+        "half_plane": {"empirical": rad_hp, "restricted_size": int(len(hp_arr)), "ss_bound": ss_hp},
+        "rectangle": {"empirical": rad_rect, "restricted_size": int(len(rect_arr)), "ss_bound": ss_rect},
     }
-    print(f"  half-planes:  empirical={rad_hp:.4f}  SS bound={ss_hp:.4f}")
-    print(f"  rectangles:   empirical={rad_rect:.4f}  SS bound={ss_rect:.4f}")
-    # Brief §10.5 assertion: empirical Rademacher dominated by Sauer–Shelah bound.
-    assert rad_hp <= ss_hp, "HP Rademacher exceeded Sauer-Shelah bound"
-    assert rad_rect <= ss_rect, "rect Rademacher exceeded Sauer-Shelah bound"
 
-    # ============================================================
-    # Assemble payload and write to both OUT_DIRS.
-    # ============================================================
     payload = {
         "config": {
             "seed": SEED,
-            "replicates_protocol_2": replicates,
-            "trials_protocol_3": 40,
-            "B_rademacher": B,
-            "n_test": n_test,
+            "source": "notebook cell 81 (01_vc_dimension.ipynb, §10.5), same RNG stream",
+            "replicates_protocol_2": B_GAP,
+            "protocol_2_statistic": "worst-case gap over replicates",
+            "trials_protocol_3": B_SC,
+            "protocol_3_grid": [int(v) for v in N_SC_GRID],
+            "B_rademacher": 2000,
+            "n_test": TEST_N,
             "delta": delta,
         },
         "panel_a_growth": {"half_plane": panel_a_hp, "rectangle": panel_a_rect},

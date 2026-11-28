@@ -13,6 +13,7 @@ import { paletteVC, sauerShelahBinomialSum } from './shared/vc-dimension';
 //   Panel C: realizable sample-complexity, empirical vs theoretical
 //   Panel D: empirical Rademacher vs Sauer–Shelah Rademacher at n = 20
 // Data fetched from /sample-data/vc-dimension/integrative_monte_carlo.json
+// (precompute_money_shot.py, which reproduces notebook cell 81's run)
 // Static fallback: public/images/topics/vc-dimension/10_integrative_money_shot.png
 // =============================================================================
 
@@ -212,7 +213,7 @@ export default function EmpiricalShatterCheck() {
             <svg ref={refD} width={colW} height={HEIGHT} role="img" aria-label="Panel D: empirical Rademacher versus Sauer–Shelah at n=20" />
           </div>
           <p style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)', marginTop: '0.4rem' }}>
-            Four-panel integrative Monte Carlo. Panel A: empirical Π(n) below Sauer–Shelah ceilings. Panel B: FTSL envelope (solid) versus empirical worst-case gap (dashed). Panel C: realizable sample-complexity, empirical points versus theoretical curves. Panel D: empirical Rademacher (solid) versus Sauer–Shelah Rademacher bound (faded) at n = {payload.panel_d_rademacher_at_n_20.n}. Bounds loose by ~10× but rate-correct across every protocol.
+            Four-panel integrative Monte Carlo. Panel A: empirical Π(n) below Sauer–Shelah ceilings. Panel B: FTSL envelope (solid) versus empirical worst-case gap (dashed). Panel C: realizable sample-complexity, empirical points versus theoretical curves. Panel D: empirical Rademacher (solid) versus Sauer–Shelah Rademacher bound (faded) at n = {payload.panel_d_rademacher_at_n_20.n}. Same run as the article's §10.5 figure (notebook cell 81). Every bound holds: the FTSL envelope sits 11×–134× above the empirical worst-case gap, and the realizable bound asks for 22×–53× the empirical sample size.
           </p>
         </>
       )}
