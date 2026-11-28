@@ -883,7 +883,7 @@ RMHMC buys mixing efficiency on pathological targets at the price of per-step co
 
 Look at one generalized-leapfrog step. The implicit momentum half-step needs $G(\theta^n)^{-1} p^*$ at every iteration of its fixed-point solver. Compute $G(\theta^n)^{-1}$ once via a single Cholesky factorization of $G(\theta^n)$, reuse for every iteration: cost is $O(d^3/3)$ FLOPs for the factorization plus $O(d^2)$ per back-substitution. The implicit position step is harder. Each iteration evaluates $G(\theta^{(k)})^{-1} p^{n+1/2}$ at a *different* $\theta^{(k)}$, so a *fresh Cholesky* of $G(\theta^{(k)})$ is needed at every iteration. Cost: $O(I_\theta \cdot d^3/3)$. Total per leapfrog step: roughly $(1 + I_\theta)$ Choleskys, where $I_\theta$ is the position-step FP iteration count.
 
-In dimension $d$, this asymptote is what governs scaling. For the banana at $d = 2$, Cholesky is a six-FLOP operation and the per-step cost is dominated by Python/JS overhead. For the downsized LCP at $d \approx 25$, Cholesky is on the order of 5000 FLOPs and is becoming material against the rest of the step. At full LCP scale ($d = 64$ or larger), Cholesky is the wall.
+In dimension $d$, this asymptote is what governs scaling. For the banana at $d = 2$, Cholesky is a six-FLOP operation and the per-step cost is dominated by Python/JS overhead. For the downsized LCP at $d \approx 25$, Cholesky is on the order of 5000 FLOPs and is becoming material against the rest of the step. At $d = 64$ or larger, Cholesky is the wall.
 
 ### 8.2 Fixed-point convergence rate
 
@@ -1009,7 +1009,7 @@ The RMHMC trajectory follows the ridge. At each leapfrog step, the metric $G(\th
 
 ## §10. Worked example: log-Gaussian Cox process
 
-The banana example of §9 is the visualizable case. The log-Gaussian Cox process is the historically-motivating case — Girolami and Calderhead's 2011 paper used a $d = 64$ LCP as their main empirical demonstration, and the LCP has been the canonical "real" RMHMC application ever since. We run a downsized $d = 25$ version that fits the browser-runtime budget while exercising the integrator's structural features the banana doesn't: a non-trivial volume term $V(\theta)$, a Fisher metric with additive prior–plus–likelihood structure, and a dimension where Cholesky cost starts to matter relative to gradient evaluation.
+The banana example of §9 is the visualizable case. The log-Gaussian Cox process is the historically-motivating case — Girolami and Calderhead's 2011 paper used an LCP on a $64 \times 64$ grid ($d = 4096$) as their main empirical demonstration, and the LCP has been the canonical "real" RMHMC application ever since. We run a downsized $d = 25$ version that fits the browser-runtime budget while exercising the integrator's structural features the banana doesn't: a non-trivial volume term $V(\theta)$, a Fisher metric with additive prior–plus–likelihood structure, and a dimension where Cholesky cost starts to matter relative to gradient evaluation.
 
 ### 10.1 The model
 
@@ -1049,11 +1049,11 @@ Second, the *posterior standard deviation* heatmap shows where the data is infor
 
 ### 10.4 Scaling beyond $d \approx 25$
 
-The Girolami–Calderhead 2011 paper used $d = 64$. Their MATLAB runtime was on the order of tens of minutes for ~5000 RMHMC samples. Modern Python implementations are slower per-FLOP than tuned MATLAB but the wall-clock for the same problem at $d = 64$ on a modern laptop is roughly similar — minutes, not seconds.
+The Girolami–Calderhead 2011 paper ran the LCP on a $64 \times 64$ grid, $d = 4096$ — far beyond this $d = 25$ demo.
 
-What changes as $d$ grows. Cholesky cost grows as $d^3$. At $d = 64$, factorization is ~80× more expensive than at $d = 25$. The per-step cost is now Cholesky-dominated. Gradient evaluation and FP iteration overhead become almost free by comparison.
+What changes as $d$ grows. Cholesky cost grows as $d^3$. Even a modest step to $d = 64$ (an $8 \times 8$ grid) makes each factorization $(64/25)^3 \approx 17\times$ more expensive than at $d = 25$. The per-step cost is now Cholesky-dominated. Gradient evaluation and FP iteration overhead become almost free by comparison.
 
-The structural-exploitation opportunities open up. $G(\boldsymbol{x}) = D(\boldsymbol{x}) + \Lambda$ has a low-rank update structure if we hold $\Lambda$'s Cholesky fixed: the Woodbury identity factors $(D + \Lambda)^{-1}$ as $\Lambda^{-1} - \Lambda^{-1}(D^{-1} + \Lambda^{-1})^{-1}\Lambda^{-1}$, and when $D$ is diagonal, the inner inverse is also diagonal. This drops the per-iteration Cholesky cost from $O(d^3)$ to $O(d^2)$. The half-triangle trick of §8.3 also pays off at $d = 64$.
+One tempting structural exploit does not pay here. $G(\boldsymbol{x}) = D(\boldsymbol{x}) + \Lambda$ with $D$ diagonal and $\Lambda$ constant, so we could hold $\Lambda$'s Cholesky fixed and use the Woodbury identity $(D + \Lambda)^{-1} = \Lambda^{-1} - \Lambda^{-1}(D^{-1} + \Lambda^{-1})^{-1}\Lambda^{-1}$. But the inner matrix $D^{-1} + \Lambda^{-1}$ is dense — $\Lambda^{-1} = K$ is the full kernel matrix — so the inner solve is still $O(d^3)$. Woodbury pays off only when the update to $\Lambda$ is low-rank, and a full-rank diagonal $D(\boldsymbol{x})$ is not; on the LCP the per-step Cholesky stays the cost to beat. The half-triangle trick of §8.3 does pay off at $d = 64$.
 
 For $d$ much larger than $\sim 100$, the practitioner should consider alternatives. INLA approximates the posterior using nested Laplace approximations and runs in seconds even at $d = 1000$. Variational methods scale similarly. RMHMC stays competitive when *full posterior samples* are required and when the spatial dimension is moderate (up to a few hundred). Beyond that, the dimension is the practitioner's enemy and structure-aware approximations win.
 
