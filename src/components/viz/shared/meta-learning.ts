@@ -592,8 +592,8 @@ export function nearestPrototypeSoftmax(
 // =============================================================================
 
 export interface AmitMeirComponents {
-  across: number; // sqrt((KL_meta + log(4T/δ)) / (2(T-1)))
-  within: number; // sqrt((KL_within + log(4Tn/δ)) / (2(n-1)))
+  across: number; // sqrt((KL_meta + log(2T/δ)) / (2(T-1)))
+  within: number; // sqrt((KL_meta + KL_within + log(2Tn/δ)) / (2(n-1)))
   rHat: number; // empirical meta-risk
   total: number; // rHat + across + within
 }
@@ -607,8 +607,12 @@ export interface AmitMeirComponents {
  *   delta   — confidence parameter
  *   rHat    — empirical meta-risk (optional, default 0.10 to match cell 57)
  *
- * Matches `amit_meir_bound` in cell 57. The √((·)/2(T-1)) and √((·)/2(n-1))
- * denominators are the Maurer-Pontil refinements (pac-bayes-bounds §7.1).
+ * Matches `amit_meir_bound` in cell 57 and Amit & Meir (2018), Theorem 2:
+ *   across = √((KL_meta + log(2T/δ)) / 2(T-1))
+ *   within = √((KL_meta + KL_within + log(2Tn/δ)) / 2(n-1))
+ * The within-task term carries KL(Q || P_0) too (tuple-hypothesis step, §7.4).
+ * The √((·)/2(K-1)) and log(K/δ) forms are McAllester's bound as Amit–Meir
+ * state it (their Theorem 1).
  */
 export function amitMeirBound(
   T: number,
@@ -620,8 +624,8 @@ export function amitMeirBound(
 ): AmitMeirComponents {
   if (T < 2) throw new Error(`amitMeirBound: need T >= 2, got ${T}`);
   if (n < 2) throw new Error(`amitMeirBound: need n >= 2, got ${n}`);
-  const across = Math.sqrt((klMeta + Math.log((4 * T) / delta)) / (2 * (T - 1)));
-  const within = Math.sqrt((klWithin + Math.log((4 * T * n) / delta)) / (2 * (n - 1)));
+  const across = Math.sqrt((klMeta + Math.log((2 * T) / delta)) / (2 * (T - 1)));
+  const within = Math.sqrt((klMeta + klWithin + Math.log((2 * T * n) / delta)) / (2 * (n - 1)));
   return { across, within, rHat, total: rHat + across + within };
 }
 

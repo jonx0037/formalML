@@ -65,7 +65,9 @@ export default function SpectralClusteringDemo({ laplacian: laplacianKind = 'nor
   const [datasetName, setDatasetName] = useState<DatasetName>('Two Moons');
   const [kClusters, setKClusters] = useState(2);
   const [graphMode, setGraphMode] = useState<GraphMode>('knn');
-  const [noise, setNoise] = useState(1.0);
+  // Default 0.1: at the old default (1.0) the uniform jitter (±0.5) makes the two
+  // moons overlap and the k-NN graph cannot separate them (ARI ≈ 0.22).
+  const [noise, setNoise] = useState(0.1);
 
   const isMobile = containerWidth > 0 && containerWidth < MOBILE_BREAKPOINT;
 
@@ -445,7 +447,7 @@ export default function SpectralClusteringDemo({ laplacian: laplacianKind = 'nor
           Noise {noise.toFixed(1)}
           <input
             type="range"
-            min={0.5}
+            min={0.1}
             max={3.0}
             step={0.1}
             value={noise}

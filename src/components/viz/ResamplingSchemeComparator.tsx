@@ -11,11 +11,12 @@
 //   (A) Sorted normalized weights on log-log, with ESS marker. Shows how
 //       skewed the cloud is at the user's chosen β.
 //   (B) Per-scheme offspring counts on sorted-by-weight x-axis. Demonstrates
-//       Proposition 2 (unbiased offspring) and Theorem 2 (variance ordering).
+//       Proposition 2 (unbiased offspring) and Theorem 2 (stratified and
+//       residual never lose to multinomial).
 //   (C) Estimator-variance bars across the four schemes, one bar per scheme
-//       over M = 800 replicates of a bounded test function. The systematic
-//       bar should be the shortest (Theorem 2: systematic ≤ stratified ≤
-//       residual ≤ multinomial).
+//       over M = 800 replicates of a bounded test function. Stratified and
+//       residual never exceed multinomial (Theorem 2); systematic is usually
+//       low too but has no general guarantee, and can exceed stratified.
 //
 // Interactive control:
 //   - β skew slider in [0.5, 5.0], default 2.5. Larger β → more degenerate

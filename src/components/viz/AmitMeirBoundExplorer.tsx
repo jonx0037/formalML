@@ -4,8 +4,11 @@
 // §7.5 Numerical visualization of the Amit-Meir meta PAC-Bayes bound (7.2):
 //
 //   R_meta(Q) ≤ R̂_meta(Q)
-//             + √((KL(Q || P_0) + log(4T/δ)) / 2(T-1))      (across-task term)
-//             + 𝔼_P [1/T Σ_k √((KL(Q_T^P || P) + log(4Tn/δ)) / 2(n-1))]   (within-task term)
+//             + √((KL(Q || P_0) + log(2T/δ)) / 2(T-1))      (across-task term)
+//             + 1/T Σ_k √((KL(Q || P_0) + 𝔼_P KL(Q_T^P || P) + log(2Tn/δ)) / 2(n-1))
+//                                                            (within-task term)
+//
+// (Amit & Meir 2018, Theorem 2.) The meta-KL slider feeds both terms.
 //
 // Two panels:
 //   (a) total bound vs T (log-x), one curve per slider-selected n
@@ -277,7 +280,7 @@ export default function AmitMeirBoundExplorer(): React.JSX.Element {
           />
         </label>
         <label>
-          KL(Q_T || P) (within): {klWithin.toFixed(2)}
+          𝔼_P KL(Q_T || P) (within): {klWithin.toFixed(2)}
           <input
             type="range"
             min={0.1}

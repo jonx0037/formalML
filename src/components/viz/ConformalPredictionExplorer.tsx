@@ -577,7 +577,7 @@ export default function ConformalPredictionExplorer() {
       </div>
 
       <p className="mt-3 text-xs text-[var(--color-text-secondary)]">
-        Drag α to retarget coverage; switch n_cal to see the upper-bound strip narrow as 1/(n_cal+1) shrinks. The middle-panel histogram concentrates inside the orange [1−α, 1−α+1/(n_cal+1)] band predicted by Theorem 1; the bottom-panel running mean converges into the same band as t → T. The top panel's red test points are the rare misses (~α fraction).
+        Drag α to retarget coverage; switch n_cal to see the upper-bound strip narrow as 1/(n_cal+1) shrinks. The middle-panel histogram of per-trial coverage is centered on the orange [1−α, 1−α+1/(n_cal+1)] band predicted by Theorem 1 but spreads well beyond it (each trial scores only 20 test points); the bottom-panel running mean converges into the band as t → T, since the theorem bounds expected coverage. The top panel's red test points are the rare misses (~α fraction).
       </p>
     </div>
   );
