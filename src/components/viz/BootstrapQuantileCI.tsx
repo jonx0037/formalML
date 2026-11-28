@@ -486,7 +486,7 @@ export default function BootstrapQuantileCI() {
         .style('font-size', '10.5px')
         .style('fill', 'var(--color-text-secondary)')
         .text(
-          `stabilises at fixed τ (Thm 3); τ = 0.9 line sits higher (Rem 8 tail inflation)`,
+          `stabilizes at fixed τ (Thm 3); τ = 0.9 line sits higher (Rem 8 tail inflation)`,
         );
 
       // x-axis label
