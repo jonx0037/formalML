@@ -149,7 +149,7 @@ references:
     authors: "Beskos, Jasra, Kantas & Thiery"
     year: 2016
     url: "https://doi.org/10.1214/15-AAP1113"
-    note: "Annals of Applied Probability. Rigorous treatment of adaptive SMC unbiasedness."
+    note: "Annals of Applied Probability. Consistency and central limit theorem for adaptive SMC."
   - type: "book"
     title: "Asymptotic Statistics"
     authors: "van der Vaart"
@@ -553,11 +553,13 @@ Three behaviors worth discovering: set $\tau = 0$ (never resample) and the ESS c
 
 ## §4. Resampling Schemes
 
-Move 2 of the skeleton — resampling — turns a degenerate weighted cloud into a fresh equal-weighted cloud. Four schemes are in common use, with a strict variance ordering:
+Move 2 of the skeleton — resampling — turns a degenerate weighted cloud into a fresh equal-weighted cloud. Four schemes are in common use. Two of them provably never add more variance than the multinomial baseline (Theorem 2):
 
 $$
-\mathrm{Var}(\text{systematic}) \leq \mathrm{Var}(\text{stratified}) \leq \mathrm{Var}(\text{residual}) \leq \mathrm{Var}(\text{multinomial}).
+\mathrm{Var}(\text{stratified}) \leq \mathrm{Var}(\text{multinomial}), \qquad \mathrm{Var}(\text{residual}) \leq \mathrm{Var}(\text{multinomial}).
 $$
+
+Systematic resampling carries no such general guarantee, although it does well on typical weight clouds.
 
 All four are $O(N)$ via `numpy.searchsorted`. **Use `searchsorted`, never `numpy.random.choice(..., p=weights)`** — this is a project-wide hard rule. Systematic is the default and what PyMC's `pm.sample_smc` uses.
 
@@ -579,7 +581,7 @@ idx = np.clip(np.searchsorted(cumw, u), 0, N - 1)
 
 ### 4.2 Systematic resampling (Kitagawa 1996)
 
-**Systematic resampling** draws a single $u \sim U(0, 1/N)$ and uses the deterministic grid $u_k = u + k/N$. The negative association among the $u_k$ is what drives the variance reduction.
+**Systematic resampling** draws a single $u \sim U(0, 1/N)$ and uses the deterministic grid $u_k = u + k/N$. Every $u_k$ shares the same uniform, so the grid points are strongly dependent; on typical weight clouds this cuts the variance well below multinomial's, but, unlike stratified, not for every weight vector (see the remark after Theorem 2).
 
 ```python
 cumw = np.cumsum(w_norm)
@@ -593,7 +595,7 @@ idx = np.clip(np.searchsorted(cumw, u), 0, N - 1)
 
 **Residual resampling** (Liu and Chen 1998): deterministic integer counts $\lfloor N w^{(i)} \rfloor$, plus a residual stage via multinomial on the leftover weights.
 
-### 4.4 Variance reduction — why systematic dominates multinomial
+### 4.4 Variance reduction — what provably beats multinomial
 
 <TheoremBlock type="proposition" number={2} title="Unbiased offspring counts">
 For all four schemes, $\mathbb{E}[N_t^{(i)}] = N w_t^{(i)}$ for each $i$.
@@ -603,15 +605,15 @@ For all four schemes, $\mathbb{E}[N_t^{(i)}] = N w_t^{(i)}$ for each $i$.
 *Multinomial:* $N_t^{(i)} \sim \mathrm{Binomial}(N, w_t^{(i)})$ by construction. *Systematic:* Particle $i$ owns the cumulative-weight interval $I_i = (c_{i-1}, c_i]$ of length $w_t^{(i)}$, and $N_t^{(i)}$ counts the grid points $u_k = u + k/N$ ($u \sim U(0, 1/N)$, $k = 0, \ldots, N-1$) that land in $I_i$. Each $u_k$ is uniform on its stratum $S_k = [k/N, (k+1)/N)$, so it lands in $I_i$ with probability $N\,|I_i \cap S_k|$. Summing over $k$, and using that the strata partition $[0, 1)$: $\mathbb{E}[N_t^{(i)}] = \sum_k N\,|I_i \cap S_k| = N\,|I_i| = N w_t^{(i)}$. *Stratified:* analogous, with each $u_k$ supported on a stratum of length $1/N$. *Residual:* $N_t^{(i)} = \lfloor N w_t^{(i)} \rfloor + N_t^{\text{res},(i)}$ where $N_t^{\text{res},(i)}$ is Binomial in the residual stage; $\mathbb{E}[N_t^{(i)}] = N w_t^{(i)}$ by direct algebra.
 </TheoremBlock>
 
-<TheoremBlock type="theorem" number={2} title="Variance ordering">
+<TheoremBlock type="theorem" number={2} title="Stratified and residual never lose to multinomial">
 For any bounded $f: \Theta \to \mathbb{R}$,
 $$
-\mathrm{Var}\!\left[\sum_i N_t^{(i)} f(\theta_t^{(i)})\right]_{\text{systematic}} \leq \mathrm{Var}\!\left[\cdot\right]_{\text{stratified}} \leq \mathrm{Var}\!\left[\cdot\right]_{\text{residual}} \leq \mathrm{Var}\!\left[\cdot\right]_{\text{multinomial}}.
+\mathrm{Var}\!\left[\sum_i N_t^{(i)} f(\theta_t^{(i)})\right]_{\text{stratified}} \leq \mathrm{Var}\!\left[\cdot\right]_{\text{multinomial}} \quad\text{and}\quad \mathrm{Var}\!\left[\cdot\right]_{\text{residual}} \leq \mathrm{Var}\!\left[\cdot\right]_{\text{multinomial}}.
 $$
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-We prove the stratified ≤ multinomial direction by a law-of-total-variance argument; the others follow the same template.
+We prove the stratified half by a law-of-total-variance argument.
 
 Let $X_k^{\text{mult}} \stackrel{\mathrm{iid}}{\sim} U(0,1)$ and $X_k^{\text{strat}} \sim U(k/N, (k+1)/N)$ independently. Define $g(u) = f(\theta_t^{(A(u))})$ where $A(u) = \min\{j : c_j \geq u\}$ — the ancestor mapping induced by the cumulative-weight CDF.
 
@@ -625,21 +627,23 @@ $$
 $$
 The first term multiplied by $N$ equals the stratified variance. The second term is non-negative. Hence multinomial ≥ stratified, with strict inequality unless $g$ is constant within strata.
 
-The other directions (systematic ≤ stratified, residual ≤ multinomial) are proved via the same negative-association machinery in Chopin and Papaspiliopoulos (2020) §9.3 and Douc, Cappé, and Moulines (2005) §4.3–§4.5.
+The residual half is proved in Chopin and Papaspiliopoulos (2020) §9.3 and Douc, Cappé, and Moulines (2005) §4.3–§4.5.
 </TheoremBlock>
+
+**Systematic resampling has no such guarantee.** Its grid points share one uniform, so the per-stratum terms no longer add independently, and their covariance can push the variance above both stratified and multinomial. Take $N = 4$, $w = (0.1, 0.4, 0.1, 0.4)$, and $f$ the indicator of particles 1 and 3. Multinomial gives $\mathrm{Var} = 4 \cdot 0.2 \cdot 0.8 = 0.64$ and stratified gives $0.48$, but the systematic grid lands on particles 1 and 3 together (probability $0.4$) or on neither, so its count is $2$ or $0$ and its variance is $0.96$. On typical weight clouds systematic still does well, which is why it is the common default, but it need not beat stratified: in Figure 4 below it comes second, behind stratified.
 
 ### 4.5 The `numpy.searchsorted` primitive
 
 All four schemes reduce to one operation: given a cumulative-weight array $c$ and "uniform array" $u$, find ancestor indices via `np.searchsorted(c, u)`. Cost: $O(N \log N)$ for $N$ queries (binary search), with excellent constants.
 
-**Why not `np.random.choice(N, size=N, p=w_norm)`?** Three reasons: (1) performance — `np.random.choice` is 3–10× slower with allocator pressure on every call; (2) it only does multinomial — the worst scheme by Theorem 2; (3) GC pressure — fresh allocation each call vs reusable cumw buffer.
+**Why not `np.random.choice(N, size=N, p=w_norm)`?** Three reasons: (1) performance — `np.random.choice` is 3–10× slower with allocator pressure on every call; (2) it only does multinomial — the baseline that Theorem 2 shows stratified and residual never do worse than; (3) GC pressure — fresh allocation each call vs reusable cumw buffer.
 
 **Project rule:** always `searchsorted`, never `np.random.choice` with `p=weights`.
 
 <Figure
   src="/images/topics/sequential-monte-carlo/04_resampling_variance.png"
   alt="Four-panel comparison of multinomial, residual, stratified, and systematic resampling: offspring counts, estimator variance, wall-clock cost, and variance ratio sweep."
-  caption="Figure 4. Variance ordering of the four resampling schemes at N = 200, M = 5000 replicates. Systematic and stratified attain the lowest variance; np.random.choice is shown for wall-clock contrast."
+  caption="Figure 4. Estimator variance of the four resampling schemes at N = 200, M = 5000 replicates. Stratified attains the lowest variance and systematic the next lowest (variance ratios to multinomial 0.076 and 0.102; residual 0.127), so systematic does not beat stratified here; np.random.choice is shown for wall-clock contrast."
 />
 
 The viz below warps the weight distribution via a skewness parameter $\beta$ and shows offspring counts and estimator variance for all four schemes side-by-side.
@@ -1021,7 +1025,7 @@ Hand-tuning is fragile: (1) the optimal schedule depends on $\mathrm{Var}_{\pi_t
 **The adaptive rule.** Choosing each temperature from an ESS criterion goes back to Jasra, Stephens, Doucet, and Tsagaris (2011) and Del Moral, Doucet, and Jasra (2012), who let the ESS fall by a fixed fraction per step. We use the conditional-ESS form of Zhou, Johansen, and Aston (2016). Pre-commit to a target fraction $\tau_{\mathrm{adapt}} \in (0, 1)$ (typically 0.8–0.95). At each step, with normalized current weights $W_t^{(i)}$ and incremental weights $G_t^{(i)}(\beta) = e^{(\beta-\beta_t) \log p(y \mid \theta_t^{(i)})}$, define the conditional ESS
 
 $$
-\mathrm{CESS}_t(\beta) = \frac{N \bigl(\sum_i W_t^{(i)} G_t^{(i)}(\beta)\bigr)^2}{\sum_i W_t^{(i)} \bigl(G_t^{(i)}(\beta)\bigr)^2} \in [1, N]
+\mathrm{CESS}_t(\beta) = \frac{N \bigl(\sum_i W_t^{(i)} G_t^{(i)}(\beta)\bigr)^2}{\sum_i W_t^{(i)} \bigl(G_t^{(i)}(\beta)\bigr)^2} \in (0, N]
 $$
 
 and bisect for $\beta_{t+1}$ such that $\mathrm{CESS}_t(\beta_{t+1}) = \tau_{\mathrm{adapt}} N$.
@@ -1055,7 +1059,7 @@ def find_next_beta(log_w, log_lik_curr, beta_t, tau_adapt, tol=1e-6):
 
 Combined with §9.1 ESS-threshold resampling, the SMC sampler has two adaptive mechanisms with separate jobs: CESS sets how far each step moves, and the ESS of the accumulated weights decides when to resample. In the §9.5 run ($\tau_{\mathrm{adapt}} = 0.9$, $\tau = 0.5$) the accumulated ESS falls from $450$ to $244$ over six steps and triggers one resample. PyMC's `sample_smc` takes the every-step special case: it resamples at every stage, so its weights are uniform before each reweighting, and its default `threshold = 0.5` on the ESS of the incremental weights is this rule with $\tau_{\mathrm{adapt}} = 0.5$.
 
-**Correctness with adaptive schedules.** Theorem 4 unbiasedness holds under path-adapted schedules via a Doob-decomposition argument (Del Moral, Doucet, and Jasra 2012; rigorously refined in Beskos, Jasra, Kantas, and Thiery 2016). The intuition: the schedule depends on past particles but not future ones, so the martingale structure that makes $\widehat Z_t$ unbiased is preserved.
+**Correctness with adaptive schedules.** Theorem 4's exact unbiasedness is a fixed-schedule result. When $\beta_{t+1}$ is chosen from the current particles, the next incremental weights depend on the same particles that set the schedule, and $\widehat Z_T$ is in general biased at finite $N$. What survives is asymptotic: Beskos, Jasra, Kantas, and Thiery (2016) show that adaptive SMC is consistent and satisfies the central limit theorem of the ideal schedule it estimates, so the bias vanishes as $N \to \infty$. When an exactly unbiased evidence estimate matters, run the adaptive rule once as a pilot, freeze the schedule it produces, and rerun with fresh particles; Theorem 4 then applies to the second run.
 
 ### 9.5 Worked example — the banana distribution
 
