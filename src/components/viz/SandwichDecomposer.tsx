@@ -22,8 +22,11 @@ import {
 // Two panels:
 //   Panel A — 95% confidence ellipses for three weighting matrices (identity,
 //     diagonal-inverse-variance, efficient Ω⁻¹) overlaid in (θ_1, θ_2) space.
-//     The ellipses nest by the Loewner ordering: efficient ⪯ diagonal ⪯
-//     identity. Reader controls per-sensor heteroskedasticity (σ_3).
+//     The ellipses nest by the Loewner ordering: efficient ⪯ identity. Ω is
+//     diagonal here (independent sensors), so diag(1/σ²) equals Ω⁻¹ exactly and
+//     the diagonal ellipse coincides with the efficient one; the two separate
+//     only under correlated moments. Reader controls per-sensor
+//     heteroskedasticity (σ_3).
 //   Panel B — bar chart of the operator norms ‖G' W G‖, ‖G' WΩW G‖, ‖V_W‖
 //     for each weighting. Reader sees how the "bread × meat × bread" pieces
 //     trade off against each other across W choices.
@@ -126,7 +129,7 @@ export default function SandwichDecomposer() {
         g.append('text').attr('x', x0 + rx + 4).attr('y', y0 + dy).style('font-family', 'var(--font-mono)').style('font-size', '11px').style('fill', color).text(label);
       };
       drawEllipse(state.ident.ellipse, COLOR_IDENT, 'W = I', -6);
-      drawEllipse(state.diag.ellipse, COLOR_DIAG, 'W = diag(1/σ²)', 10);
+      drawEllipse(state.diag.ellipse, COLOR_DIAG, 'W = diag(1/σ²) = Ω⁻¹', 10);
       drawEllipse(state.eff.ellipse, COLOR_EFF, 'W = Ω⁻¹', 26);
 
       // θ₀ cross.
