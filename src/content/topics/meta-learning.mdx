@@ -1013,54 +1013,70 @@ $$
 Loss bounded in $[0, 1]$.
 
 <TheoremBlock type="theorem" number={3} title="Amit–Meir meta PAC-Bayes bound">
-With probability at least $1 - \delta$ over $T$ tasks $\mathcal{T}_1, \ldots, \mathcal{T}_T \sim p(\mathcal{T})$ with within-task iid samples of size $n$:
+With probability at least $1 - \delta$ over $T$ tasks $\mathcal{T}_1, \ldots, \mathcal{T}_T \sim p(\mathcal{T})$ with within-task iid samples of size $n$, simultaneously for all hyperposteriors $\mathcal{Q}$:
 
 $$
-R_{\mathrm{meta}}(\mathcal{Q}) \;\leq\; \widehat{R}_{\mathrm{meta}}(\mathcal{Q}) \;+\; \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \log(4T/\delta)}{2(T-1)}} \;+\; \mathbb{E}_{P \sim \mathcal{Q}}\, \frac{1}{T} \sum_{k=1}^{T} \sqrt{\frac{\mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P) + \log(4Tn/\delta)}{2(n-1)}}. \qquad\quad (7.2)
+R_{\mathrm{meta}}(\mathcal{Q}) \;\leq\; \widehat{R}_{\mathrm{meta}}(\mathcal{Q}) \;+\; \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \log(2T/\delta)}{2(T-1)}} \;+\; \frac{1}{T} \sum_{k=1}^{T} \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \mathbb{E}_{P \sim \mathcal{Q}}\, \mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P) + \log(2Tn/\delta)}{2(n-1)}}. \qquad\quad (7.2)
 $$
+
+This is Amit and Meir's (2018) Theorem 2, with their $n$ tasks and $m_i$ samples per task written here as $T$ and $n$.
 </TheoremBlock>
 
-Two square-root concentration terms. The *across-task term* has rate $1/\sqrt{T}$ and depends on $\mathrm{KL}(\mathcal{Q} \| P_0)$. The *within-task term* has rate $1/\sqrt{n}$ and is averaged over the $T$ observed tasks. Large $T$, small $n$ (few-shot) → within-task term dominates. Small $T$, large $n$ (transfer learning) → across-task term dominates.
+Two square-root concentration terms. The *across-task term* has rate $1/\sqrt{T}$ and depends on $\mathrm{KL}(\mathcal{Q} \| P_0)$. The *within-task term* has rate $1/\sqrt{n}$ and is averaged over the $T$ observed tasks. It carries the within-task KLs, averaged over $P \sim \mathcal{Q}$ inside the root, and it carries $\mathrm{KL}(\mathcal{Q} \| P_0)$ as well: the hyperposterior is learned from the same task data the within-task bound is evaluated on, and §7.4 Step 1 shows where that charge enters. Large $T$, small $n$ (few-shot) → within-task term dominates. Small $T$, large $n$ (transfer learning) → across-task term dominates.
 
 ### 7.3 The double-sided concentration argument
 
 The proof chains two applications of single-task PAC-Bayes.
 
-**Piece A (within-task concentration)**: McAllester (7.1) applied to within-task data gives high-probability control of $\mathcal{L}_\mathcal{T}(P) - \widehat{\mathcal{L}}_\mathcal{T}(P)$ in terms of $\mathrm{KL}(Q_\mathcal{T}^P \| P)$ and $n$.
+**Piece A (within-task concentration)**: McAllester applied to within-task data, with the pair $(P, h)$ as the hypothesis, gives high-probability control of $\mathbb{E}_{P \sim \mathcal{Q}}[\mathcal{L}_\mathcal{T}(P) - \widehat{\mathcal{L}}_\mathcal{T}(P)]$ in terms of $\mathrm{KL}(\mathcal{Q} \| P_0) + \mathbb{E}_{P \sim \mathcal{Q}}\, \mathrm{KL}(Q_\mathcal{T}^P \| P)$ and $n$.
 
 **Piece B (across-task concentration)**: treat $\mathcal{L}_\mathcal{T}(P)$ as a $[0,1]$-bounded function of $\mathcal{T}$. PAC-Bayes applied at the *meta* level — with $P_0$ as prior, $\mathcal{Q}$ as posterior, $T$ observed tasks as samples — gives control of $\mathbb{E}_{P} \mathbb{E}_\mathcal{T} \mathcal{L}_\mathcal{T}(P) - \mathbb{E}_{P} (1/T) \sum_k \mathcal{L}_{\mathcal{T}_k}(P)$ in terms of $\mathrm{KL}(\mathcal{Q} \| P_0)$ and $T$.
 
-**Piece C (union bound)**: each piece holds with its own probability of failure; allocate $\delta/2$ to each.
+**Piece C (union bound)**: each piece holds with its own probability of failure; allocate $\delta/2$ to Piece B and $\delta/(2T)$ to each of the $T$ Piece-A bounds.
 
 The subtle move is Piece B: applying PAC-Bayes at the meta level, where "samples" are tasks and "hypotheses" are within-task priors. The McAllester machinery is fully general — it bounds the deviation of any $[0,1]$-valued statistic under a posterior from its expectation under iid samples.
 
 ### 7.4 Proof of the Amit–Meir bound
 
 <TheoremBlock type="proof">
-**Step 1 (within-task, Piece A).** Apply McAllester to each $\mathcal{T}_k$ with confidence $\delta_1/T$; union-bound across the $T$ tasks. With probability $\ge 1 - \delta_1$, for every $\mathcal{T}_k$ and $P$,
+Both steps use McAllester's bound in the form Amit and Meir state as their Theorem 1: for a prior $\pi$ fixed before seeing $K$ iid samples, with probability $\ge 1 - \delta'$, simultaneously for all posteriors $\rho$,
 
 $$
-\mathcal{L}_{\mathcal{T}_k}(P) - \widehat{\mathcal{L}}_{\mathcal{T}_k}(P) \;\leq\; \sqrt{\frac{\mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P) + \log(2T\sqrt{n}/\delta_1)}{2(n-1)}}. \qquad (\star)
+\mathbb{E}_{f \sim \rho}\, \mathbb{E}_{X}\, g(f, X) \;\leq\; \mathbb{E}_{f \sim \rho}\, \frac{1}{K}\sum_{j=1}^{K} g(f, X_j) \;+\; \sqrt{\frac{\mathrm{KL}(\rho \,\|\, \pi) + \log(K/\delta')}{2(K-1)}}, \qquad g \in [0, 1]. \qquad (\dagger)
 $$
 
-Taking expectation over $P \sim \mathcal{Q}$ and averaging over tasks,
+For $K \ge 4$ it also follows from (7.1), since $2\sqrt{K} \le K$ and $2K > 2(K-1)$.
+
+**Step 1 (within-task, Piece A).** Fix a task $\mathcal{T}_k$. A per-prior application of McAllester with prior $P$ is not enough here: $(\dagger)$ needs its prior fixed before $S_{\mathcal{T}_k}$ is seen, while $P$ ranges over a continuum and is drawn from the data-dependent $\mathcal{Q}$, so no union bound covers every $P$ at once. Instead, lift to a *tuple hypothesis* $f = (P, h)$ with loss $g(f, (\mathbf{x}, y)) = \ell(h(\mathbf{x}), y)$, which reads only the $h$ coordinate. Take as prior $\pi = (P_0, P)$: draw $P \sim P_0$, then $h \sim P$. It depends on nothing but $P_0$, so it is fixed before the data. Take as posterior $\rho = (\mathcal{Q}, Q_{\mathcal{T}_k}^P)$: draw $P \sim \mathcal{Q}$, then $h \sim Q_{\mathcal{T}_k}^P$. Under $\rho$ the true and empirical losses are $\mathbb{E}_{P \sim \mathcal{Q}}\, \mathcal{L}_{\mathcal{T}_k}(P)$ and $\mathbb{E}_{P \sim \mathcal{Q}}\, \widehat{\mathcal{L}}_{\mathcal{T}_k}(P)$, and the chain rule for KL gives
 
 $$
-\mathbb{E}_{P \sim \mathcal{Q}}\, \frac{1}{T}\sum_k \mathcal{L}_{\mathcal{T}_k}(P) \;\leq\; \widehat{R}_{\mathrm{meta}}(\mathcal{Q}) \;+\; \mathbb{E}_{P \sim \mathcal{Q}}\, \frac{1}{T}\sum_k \sqrt{\frac{\mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P) + \log(2T\sqrt{n}/\delta_1)}{2(n-1)}}. \qquad (\star\star)
+\mathrm{KL}(\rho \,\|\, \pi) \;=\; \mathbb{E}_{P \sim \mathcal{Q}}\, \mathbb{E}_{h \sim Q_{\mathcal{T}_k}^P} \log \frac{\mathcal{Q}(P)\, Q_{\mathcal{T}_k}^P(h)}{P_0(P)\, P(h)} \;=\; \mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \mathbb{E}_{P \sim \mathcal{Q}}\, \mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P).
 $$
 
-**Step 2 (across-task, Piece B).** Treat $\mathcal{L}_\mathcal{T}(P) \in [0, 1]$ as a statistic on tasks. McAllester at the meta level — $P_0$ prior, $\mathcal{Q}$ posterior, $T$ iid task samples:
+Apply $(\dagger)$ with $K = n$ and confidence $\delta_1/T$, then union-bound across the $T$ tasks. With probability $\ge 1 - \delta_1$, for every $k$ and simultaneously for all $\mathcal{Q}$,
 
 $$
-\mathbb{E}_{P \sim \mathcal{Q}}\, \mathbb{E}_{\mathcal{T} \sim p(\mathcal{T})}\, \mathcal{L}_\mathcal{T}(P) \;\leq\; \mathbb{E}_{P \sim \mathcal{Q}}\, \frac{1}{T}\sum_k \mathcal{L}_{\mathcal{T}_k}(P) \;+\; \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \log(2\sqrt{T}/\delta_2)}{2(T-1)}}. \qquad (\star\star\star)
+\mathbb{E}_{P \sim \mathcal{Q}}\, \mathcal{L}_{\mathcal{T}_k}(P) \;\leq\; \mathbb{E}_{P \sim \mathcal{Q}}\, \widehat{\mathcal{L}}_{\mathcal{T}_k}(P) \;+\; \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \mathbb{E}_{P \sim \mathcal{Q}}\, \mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P) + \log(Tn/\delta_1)}{2(n-1)}}. \qquad (\star)
+$$
+
+Averaging over tasks,
+
+$$
+\mathbb{E}_{P \sim \mathcal{Q}}\, \frac{1}{T}\sum_k \mathcal{L}_{\mathcal{T}_k}(P) \;\leq\; \widehat{R}_{\mathrm{meta}}(\mathcal{Q}) \;+\; \frac{1}{T}\sum_k \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \mathbb{E}_{P \sim \mathcal{Q}}\, \mathrm{KL}(Q_{\mathcal{T}_k}^P \,\|\, P) + \log(Tn/\delta_1)}{2(n-1)}}. \qquad (\star\star)
+$$
+
+**Step 2 (across-task, Piece B).** Treat $\mathcal{L}_\mathcal{T}(P) \in [0, 1]$ as a statistic on tasks. Apply $(\dagger)$ at the meta level with $K = T$: hypothesis $P$, prior $P_0$, posterior $\mathcal{Q}$, $T$ iid task samples:
+
+$$
+\mathbb{E}_{P \sim \mathcal{Q}}\, \mathbb{E}_{\mathcal{T} \sim p(\mathcal{T})}\, \mathcal{L}_\mathcal{T}(P) \;\leq\; \mathbb{E}_{P \sim \mathcal{Q}}\, \frac{1}{T}\sum_k \mathcal{L}_{\mathcal{T}_k}(P) \;+\; \sqrt{\frac{\mathrm{KL}(\mathcal{Q} \,\|\, P_0) + \log(T/\delta_2)}{2(T-1)}}. \qquad (\star\star\star)
 $$
 
 The LHS is $R_{\mathrm{meta}}(\mathcal{Q})$; the first RHS term is what $(\star\star)$ controls.
 
-**Step 3 (chain and union).** Allocate $\delta_1 = \delta_2 = \delta/2$. Both $(\star\star)$ and $(\star\star\star)$ hold with probability $\ge 1 - \delta$. Substitute $(\star\star)$ into $(\star\star\star)$. With $\log(4\sqrt{T}/\delta) \le \log(4T/\delta)$ and $\log(4T\sqrt{n}/\delta) \le \log(4Tn/\delta)$, recover (7.2).
+**Step 3 (chain and union).** Allocate $\delta_1 = \delta_2 = \delta/2$. Both $(\star\star)$ and $(\star\star\star)$ hold with probability $\ge 1 - \delta$. Substitute $(\star\star)$ into $(\star\star\star)$; with $\log(Tn/\delta_1) = \log(2Tn/\delta)$ and $\log(T/\delta_2) = \log(2T/\delta)$, recover (7.2).
 </TheoremBlock>
 
-The $T-1$ and $n-1$ denominators come from the Maurer–Pontil constant refinement (`pac-bayes-bounds` §7.1); for $T, n \ge 10$ the difference vs. $T, n$ is at the second decimal place.
+The $T-1$ and $n-1$ denominators and the $\log(K/\delta')$ numerator come from the form $(\dagger)$ of McAllester's bound that Amit and Meir use; for $T, n \ge 10$ the difference between $T - 1, n - 1$ and $T, n$ in the denominators is at the second decimal place.
 
 ### 7.5 Tightness, computability, and the Pentina–Lampert variant
 
@@ -1079,7 +1095,7 @@ tractable for diagonal $\Sigma_i$. For MAML with Dziugaite–Roy softening, the 
 <Figure
   src="/images/topics/meta-learning/12_pac_bayes_meta_bound.png"
   alt="Two panels: total Amit-Meir bound vs T at three n values; across-task vs within-task decomposition at fixed n=25."
-  caption="Figure 12. Amit–Meir bound (7.2) visualized. Left: total bound vs T for n ∈ {5, 25, 100}. Right: across-task and within-task term decomposition at n=25. Crossover around T≈60 for these KL values."
+  caption="Figure 12. Amit–Meir bound (7.2) visualized. Left: total bound vs T for n ∈ {5, 25, 100}. Right: across-task and within-task term decomposition at n=25. Crossover near T≈18 for these KL values."
 />
 
 <AmitMeirBoundExplorer client:visible />

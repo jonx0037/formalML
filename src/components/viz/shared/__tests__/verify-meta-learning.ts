@@ -359,21 +359,23 @@ console.log('\nF. Amit-Meir meta PAC-Bayes bound');
   const DELTA = 0.05;
   const R_HAT = 0.10;
 
-  // At T=10, n=25:
-  //   across = sqrt((5 + log(40/0.05)) / 18) = sqrt((5 + log 800) / 18)
-  //   within = sqrt((2 + log(40*25/0.05)) / 48) = sqrt((2 + log 20000) / 48)
+  // At T=10, n=25 (Amit & Meir 2018, Theorem 2):
+  //   across = sqrt((5 + log(20/0.05)) / 18) = sqrt((5 + log 400) / 18)
+  //   within = sqrt((5 + 2 + log(20*25/0.05)) / 48) = sqrt((7 + log 10000) / 48)
   const components = amitMeirBound(10, 25, KL_META, KL_WITHIN, DELTA, R_HAT);
-  const expectedAcross = Math.sqrt((KL_META + Math.log((4 * 10) / DELTA)) / (2 * (10 - 1)));
-  const expectedWithin = Math.sqrt((KL_WITHIN + Math.log((4 * 10 * 25) / DELTA)) / (2 * (25 - 1)));
+  const expectedAcross = Math.sqrt((KL_META + Math.log((2 * 10) / DELTA)) / (2 * (10 - 1)));
+  const expectedWithin = Math.sqrt(
+    (KL_META + KL_WITHIN + Math.log((2 * 10 * 25) / DELTA)) / (2 * (25 - 1)),
+  );
   approxEq('F1. across-task piece (T=10,n=25)', components.across, expectedAcross, 1e-12);
   approxEq('F2. within-task piece (T=10,n=25)', components.within, expectedWithin, 1e-12);
   approxEq('F3. total bound (T=10,n=25)', components.total, R_HAT + expectedAcross + expectedWithin, 1e-12);
 
   // Concrete numerical value (computed by hand):
-  // across = sqrt((5 + 6.6846) / 18) = sqrt(0.64914) ≈ 0.80569
-  // within = sqrt((2 + 9.9035) / 48) = sqrt(0.24799) ≈ 0.49799
-  // total ≈ 0.10 + 0.80569 + 0.49799 = 1.40369
-  approxEq('F4. total bound numerical (T=10,n=25)', components.total, 1.40369, 1e-4);
+  // across = sqrt((5 + 5.9915) / 18) = sqrt(0.61064) ≈ 0.78143
+  // within = sqrt((7 + 9.2103) / 48) = sqrt(0.33772) ≈ 0.58113
+  // total ≈ 0.10 + 0.78143 + 0.58113 = 1.46257
+  approxEq('F4. total bound numerical (T=10,n=25)', components.total, 1.46257, 1e-4);
 
   // Monotonicity: across-task piece shrinks as T grows
   const c1 = amitMeirBound(10, 25, KL_META, KL_WITHIN, DELTA, R_HAT);
@@ -389,7 +391,7 @@ console.log('\nF. Amit-Meir meta PAC-Bayes bound');
   const cT10 = amitMeirBound(11, 25, KL_META, KL_WITHIN, DELTA, R_HAT); // T-1=10
   const cT20 = amitMeirBound(21, 25, KL_META, KL_WITHIN, DELTA, R_HAT); // T-1=20
   const ratio = cT10.across / cT20.across;
-  // Note: ratio isn't exactly √2 because the log(4T/δ) numerator also changes
+  // Note: ratio isn't exactly √2 because the log(2T/δ) numerator also changes
   ok('F7. across-task scaling close to 1/√T', Math.abs(ratio - Math.sqrt(2)) < 0.15, `ratio=${ratio.toPrecision(4)} vs √2=${Math.sqrt(2).toPrecision(4)}`);
 
   // Throws on degenerate T < 2 or n < 2
