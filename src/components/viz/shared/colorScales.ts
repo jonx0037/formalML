@@ -3,6 +3,11 @@ import * as d3 from 'd3';
 // Homological dimension colors: H0 = teal, H1 = purple, H2 = amber
 export const dimensionColors = ['#0F6E56', '#534AB7', '#D97706'];
 
+// Text-safe variants of the dimension colors: mixed toward the theme's text color so small
+// labels stay legible in both light and dark mode. CSS-variable based, so apply with
+// `.style('fill', …)` in SVG (never `.attr`) and `style={{ color: … }}` in JSX.
+export const dimensionTextColors = dimensionColors.map((c) => `color-mix(in srgb, ${c} 62%, var(--color-text))`);
+
 export const dimensionColorScale = d3
   .scaleOrdinal<number, string>()
   .domain([0, 1, 2])
