@@ -25,10 +25,21 @@ import {
   reduceColumns,
   reduceWithTrace,
   torusMesh,
+  diagramOf,
+  mulberry32,
+  sampleCloud,
+  scaleSpaceFeature,
+  scaleSpaceGram,
+  scaleSpaceKernel,
+  svmDecision,
+  svmPrecomputed,
+  svmWitness,
   type Bar,
+  type DiagramPoint,
   type ExtendedPair,
   type FilteredSimplex,
 } from '../persistent-homology';
+import { symEigJacobi } from '../structural-risk-minimization';
 
 let fail = 0;
 let pass = 0;
@@ -201,6 +212,106 @@ console.log('Vietoris–Rips on 12 points of the unit circle');
   ok(bettiAt(bars, 0, 0.3) === 12 && bettiAt(bars, 1, 0.3) === 0, 'ε = 0.3: β = (12, 0)');
   ok(bettiAt(bars, 0, 1.0) === 1 && bettiAt(bars, 1, 1.0) === 1, 'ε = 1.0: β = (1, 1)');
   ok(bettiAt(bars, 0, 2.0) === 1 && bettiAt(bars, 1, 2.0) === 0, 'ε = 2.0: β = (1, 0)');
+}
+
+console.log('Persistence scale-space kernel (statistical-tda Definition 5)');
+{
+  const sigma = 0.05;
+  const D: DiagramPoint[] = [
+    { birth: 0.2, death: 1.1 },
+    { birth: 0.4, death: 0.55 },
+  ];
+  const E: DiagramPoint[] = [
+    { birth: 0.25, death: 0.9 },
+    { birth: 0.6, death: 0.7 },
+    { birth: 0.1, death: 0.3 },
+  ];
+  ok(near(scaleSpaceKernel(D, E, sigma), scaleSpaceKernel(E, D, sigma), 1e-15), 'symmetry k(D,E) = k(E,D)');
+  // One-point diagram: k({p},{p}) = (1 − exp(−2(d−b)²/8σ)) / 8πσ, since ‖p − p̄‖² = 2(d − b)².
+  {
+    const p = { birth: 0.3, death: 0.8 };
+    const closed = (1 - Math.exp(-(2 * 0.5 * 0.5) / (8 * sigma))) / (8 * Math.PI * sigma);
+    ok(near(scaleSpaceKernel([p], [p], sigma), closed, 1e-14), `one-point k(D,D) = ${closed.toFixed(6)} (closed form)`);
+  }
+  // A point on the diagonal is its own reflection, so it contributes exactly zero.
+  {
+    const Dd = [...D, { birth: 0.5, death: 0.5 }];
+    ok(scaleSpaceKernel(Dd, E, sigma) === scaleSpaceKernel(D, E, sigma), 'diagonal point contributes exactly zero');
+    ok(scaleSpaceKernel([{ birth: 0.5, death: 0.5 }], E, sigma) === 0, 'diagonal-only diagram has zero kernel');
+  }
+  // Points sliding toward the diagonal fade out monotonically (the "noise contributes little" claim).
+  {
+    const ks = [0.6, 0.3, 0.15, 0.05, 0.01].map((g) => scaleSpaceKernel([{ birth: 0.4, death: 0.4 + g }], [{ birth: 0.4, death: 0.4 + g }], sigma));
+    ok(ks.every((k, i) => i === 0 || k < ks[i - 1]) && ks[ks.length - 1] < 0.01 * ks[0], `self-similarity fades toward the diagonal (${ks.map((k) => k.toFixed(4)).join(', ')})`);
+  }
+  // k is the L²(Ω) inner product of the feature maps: integrate Φ_D Φ_E over {death > birth} on a grid.
+  {
+    const h = 0.004;
+    let integral = 0;
+    for (let b = -1; b <= 2; b += h)
+      for (let d = b + h / 2; d <= 2.5; d += h) integral += scaleSpaceFeature(D, sigma, b, d) * scaleSpaceFeature(E, sigma, b, d) * h * h;
+    const k = scaleSpaceKernel(D, E, sigma);
+    ok(Math.abs(integral - k) < 0.01 * k, `∫_Ω Φ_D Φ_E = ${integral.toFixed(5)} ≈ k = ${k.toFixed(5)}`);
+    ok(scaleSpaceFeature(D, sigma, 0.7, 0.7) === 0, 'feature map vanishes on the diagonal');
+    ok(near(scaleSpaceFeature(D, sigma, 0.3, 0.9), -scaleSpaceFeature(D, sigma, 0.9, 0.3), 1e-15), 'feature map is antisymmetric across the diagonal');
+  }
+  // Positive semidefiniteness of a Gram matrix on real Vietoris–Rips H1 diagrams.
+  {
+    const rng = mulberry32(7);
+    const dgs = Array.from({ length: 12 }, (_, i) =>
+      diagramOf(barcode(vietorisRips2(sampleCloud(i % 3 === 0 ? 'blob' : i % 3 === 1 ? 'circle' : 'two-circles', 18, 0.08, rng))), 1),
+    );
+    for (const s of [0.002, 0.02, 0.2]) {
+      const K = scaleSpaceGram(dgs, s);
+      const flat = new Float64Array(K.flat());
+      const { values } = symEigJacobi(flat, K.length);
+      let maxEig = 0;
+      let minEig = Infinity;
+      for (const v of values) {
+        maxEig = Math.max(maxEig, v);
+        minEig = Math.min(minEig, v);
+      }
+      ok(minEig >= -1e-10 * maxEig, `Gram PSD at σ = ${s} (λ_min/λ_max = ${(minEig / maxEig).toExponential(2)})`);
+      ok(K.every((row) => row.every((v) => v >= 0)), `Gram entries nonnegative at σ = ${s}`);
+    }
+  }
+}
+
+console.log('SVM on the scale-space kernel');
+{
+  const sigma = 0.01;
+  const rng = mulberry32(2015);
+  const make = (kind: 'circle' | 'blob', count: number) => Array.from({ length: count }, () => diagramOf(barcode(vietorisRips2(sampleCloud(kind, 22, 0.1, rng))), 1));
+  const train = [...make('circle', 10), ...make('blob', 10)];
+  const y = train.map((_, i) => (i < 10 ? 1 : -1));
+  const test = [...make('circle', 10), ...make('blob', 10)];
+  const yTest = test.map((_, i) => (i < 10 ? 1 : -1));
+  const K = scaleSpaceGram(train, sigma);
+  const scale = K.reduce((a, row, i) => a + row[i], 0) / K.length;
+  const Kn = K.map((row) => row.map((v) => v / scale));
+  const C = 10;
+  const model = svmPrecomputed(Kn, y, C);
+  const sumAy = model.alpha.reduce((a, al, i) => a + al * y[i], 0);
+  ok(Math.abs(sumAy) < 1e-9, `dual constraint Σ α_i y_i = 0 (got ${sumAy.toExponential(2)})`);
+  ok(model.alpha.every((a) => a >= -1e-12 && a <= C + 1e-12), 'box constraint 0 ≤ α ≤ C');
+  // KKT: free support vectors sit on the margin, non-support vectors outside it.
+  const kkt = model.alpha.every((a, i) => {
+    const m = y[i] * model.f[i];
+    if (a < 1e-9) return m >= 1 - 1e-3;
+    if (a > C - 1e-9) return m <= 1 + 1e-3;
+    return Math.abs(m - 1) < 1e-3;
+  });
+  ok(kkt, 'KKT conditions hold to 1e-3');
+  // The witness-function identity f(D) = Σ_{x∈D} w(x) + b, with the kernel rescaled the same way.
+  {
+    const D = test[0];
+    const direct = svmDecision(train, y, model, sigma, D) - model.bias;
+    const viaWitness = D.reduce((a, p) => a + svmWitness(train, y, model, sigma, p.birth, p.death), 0);
+    ok(near(direct, viaWitness, 1e-12 * (1 + Math.abs(direct))), `witness identity Σ w(x) = Σ α y k (${direct.toExponential(3)})`);
+  }
+  const predict = (D: DiagramPoint[]) => model.bias + model.alpha.reduce((a, al, i) => a + (al > 0 ? (al * y[i] * scaleSpaceKernel(train[i], D, sigma)) / scale : 0), 0);
+  const acc = test.reduce((a, D, i) => a + (Math.sign(predict(D)) === yTest[i] ? 1 : 0), 0) / test.length;
+  ok(acc >= 0.9, `circle vs. blob held-out accuracy ${acc.toFixed(2)} ≥ 0.90`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

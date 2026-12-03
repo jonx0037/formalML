@@ -499,3 +499,179 @@ export const CLOSED_SURFACES: { id: string; name: string; triangles: number[][] 
     ],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Persistence scale-space kernel (Reininghaus, Huber, Bauer & Kwitt 2015)
+// ---------------------------------------------------------------------------
+
+/** A finite point (birth, death) of a persistence diagram. */
+export interface DiagramPoint {
+  birth: number;
+  death: number;
+}
+
+/** Finite bars of one homological dimension, as diagram points. */
+export const diagramOf = (bars: Bar[], dim: number): DiagramPoint[] =>
+  bars.filter((b) => b.dim === dim && Number.isFinite(b.death) && b.death > b.birth).map((b) => ({ birth: b.birth, death: b.death }));
+
+/**
+ * k_σ(D, E) = 1/(8πσ) Σ_{p∈D} Σ_{q∈E} [exp(−‖p − q‖²/8σ) − exp(−‖p − q̄‖²/8σ)], q̄ = (d_q, b_q).
+ * It equals the L²(Ω) inner product of the feature maps below over Ω = {death > birth}, so it is
+ * positive semidefinite and nonnegative, and a point on the diagonal (q = q̄) contributes exactly zero.
+ */
+export function scaleSpaceKernel(D: DiagramPoint[], E: DiagramPoint[], sigma: number): number {
+  const s8 = 8 * sigma;
+  let acc = 0;
+  for (const p of D)
+    for (const q of E) {
+      const db = p.birth - q.birth;
+      const dd = p.death - q.death;
+      const rb = p.birth - q.death; // p − q̄
+      const rd = p.death - q.birth;
+      acc += Math.exp(-(db * db + dd * dd) / s8) - Math.exp(-(rb * rb + rd * rd) / s8);
+    }
+  return acc / (Math.PI * s8);
+}
+
+/**
+ * Feature map Φ_σ(D) evaluated at x = (b, d): the heat equation on the half-plane above the diagonal,
+ * started from a unit Dirac mass at every diagram point and run for time σ with zero (Dirichlet)
+ * boundary values on the diagonal — a sum of Gaussians minus their mirror images:
+ * Φ_σ(D)(x) = 1/(4πσ) Σ_{p∈D} [exp(−‖x − p‖²/4σ) − exp(−‖x − p̄‖²/4σ)].
+ */
+export function scaleSpaceFeature(D: DiagramPoint[], sigma: number, b: number, d: number): number {
+  const s4 = 4 * sigma;
+  let acc = 0;
+  for (const p of D) {
+    const db = b - p.birth;
+    const dd = d - p.death;
+    const rb = b - p.death;
+    const rd = d - p.birth;
+    acc += Math.exp(-(db * db + dd * dd) / s4) - Math.exp(-(rb * rb + rd * rd) / s4);
+  }
+  return acc / (Math.PI * s4);
+}
+
+/** Gram matrix K[i][j] = k_σ(D_i, D_j), filled on the lower triangle and mirrored. */
+export function scaleSpaceGram(diagrams: DiagramPoint[][], sigma: number): number[][] {
+  const n = diagrams.length;
+  const K = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j <= i; j++) {
+      const v = scaleSpaceKernel(diagrams[i], diagrams[j], sigma);
+      K[i][j] = v;
+      K[j][i] = v;
+    }
+  return K;
+}
+
+export interface SvmModel {
+  alpha: number[];
+  bias: number;
+  /** Decision values f_i = Σ_j α_j y_j K_ij + b on the training set. */
+  f: number[];
+}
+
+/**
+ * Soft-margin SVM dual on a precomputed kernel, solved by SMO (Platt 1998) with the
+ * max-|E_i − E_j| second-choice heuristic, so the result is deterministic.
+ * Labels are ±1. Decision function: f(x) = Σ_i α_i y_i k(x_i, x) + b.
+ */
+export function svmPrecomputed(K: number[][], y: number[], C = 10, tol = 1e-6, maxSweeps = 500): SvmModel {
+  const n = y.length;
+  const alpha = new Array<number>(n).fill(0);
+  let bias = 0;
+  const f = new Array<number>(n).fill(0); // decision values; all-zero α gives f = b = 0
+  const update = (i: number, j: number): boolean => {
+    if (i === j) return false;
+    const Ei = f[i] - y[i];
+    const Ej = f[j] - y[j];
+    const ai = alpha[i];
+    const aj = alpha[j];
+    const [L, H] = y[i] !== y[j] ? [Math.max(0, aj - ai), Math.min(C, C + aj - ai)] : [Math.max(0, ai + aj - C), Math.min(C, ai + aj)];
+    if (H - L < 1e-12) return false;
+    const eta = 2 * K[i][j] - K[i][i] - K[j][j];
+    if (eta >= -1e-12) return false;
+    let ajNew = aj - (y[j] * (Ei - Ej)) / eta;
+    ajNew = Math.min(H, Math.max(L, ajNew));
+    if (Math.abs(ajNew - aj) < 1e-10 * (ajNew + aj + 1e-10)) return false;
+    const aiNew = ai + y[i] * y[j] * (aj - ajNew);
+    const dai = aiNew - ai;
+    const daj = ajNew - aj;
+    const b1 = bias - Ei - y[i] * dai * K[i][i] - y[j] * daj * K[i][j];
+    const b2 = bias - Ej - y[i] * dai * K[i][j] - y[j] * daj * K[j][j];
+    const bNew = aiNew > 0 && aiNew < C ? b1 : ajNew > 0 && ajNew < C ? b2 : (b1 + b2) / 2;
+    for (let k = 0; k < n; k++) f[k] += y[i] * dai * K[i][k] + y[j] * daj * K[j][k] + (bNew - bias);
+    alpha[i] = aiNew;
+    alpha[j] = ajNew;
+    bias = bNew;
+    return true;
+  };
+  for (let sweep = 0; sweep < maxSweeps; sweep++) {
+    let changed = 0;
+    for (let i = 0; i < n; i++) {
+      const r = y[i] * (f[i] - y[i]); // y_i E_i
+      if (!((r < -tol && alpha[i] < C) || (r > tol && alpha[i] > 0))) continue;
+      const Ei = f[i] - y[i];
+      const order = Array.from({ length: n }, (_, j) => j).sort((a, b) => Math.abs(Ei - f[b] + y[b]) - Math.abs(Ei - f[a] + y[a]));
+      for (const j of order) if (update(i, j)) {
+        changed++;
+        break;
+      }
+    }
+    if (changed === 0) break;
+  }
+  return { alpha, bias, f };
+}
+
+/**
+ * Because k_σ is a double sum over diagram points, the SVM decision function on a new diagram D is
+ * a sum over its points of one "witness" function on the plane:
+ *   f(D) = Σ_{x∈D} w(x) + b,   w(x) = Σ_i α_i y_i k_σ(D_i, {x}).
+ */
+export function svmWitness(train: DiagramPoint[][], y: number[], model: SvmModel, sigma: number, b: number, d: number): number {
+  const x = [{ birth: b, death: d }];
+  let acc = 0;
+  for (let i = 0; i < train.length; i++) if (model.alpha[i] > 0) acc += model.alpha[i] * y[i] * scaleSpaceKernel(train[i], x, sigma);
+  return acc;
+}
+
+/** Decision value of the trained SVM on an arbitrary diagram. */
+export function svmDecision(train: DiagramPoint[][], y: number[], model: SvmModel, sigma: number, D: DiagramPoint[]): number {
+  let acc = model.bias;
+  for (let i = 0; i < train.length; i++) if (model.alpha[i] > 0) acc += model.alpha[i] * y[i] * scaleSpaceKernel(train[i], D, sigma);
+  return acc;
+}
+
+/** Seeded uniform PRNG (mulberry32) and a Box–Muller normal on top of it. */
+export function mulberry32(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const normal = (rng: () => number) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+
+export type CloudKind = 'circle' | 'blob' | 'two-circles';
+
+/**
+ * Small point clouds for the kernel-classification demo (statistical-tda §3 pipeline, scaled down):
+ * a noisy unit circle, an isotropic Gaussian blob, and two circles of radius 0.6 side by side.
+ * Circle angles are stratified (one uniform draw per arc of length 2π/m) so a sparse sample still
+ * goes all the way round; Gaussian noise of standard deviation `noise` then blurs the loop.
+ */
+export function sampleCloud(kind: CloudKind, n: number, noise: number, rng: () => number): { x: number; y: number }[] {
+  return Array.from({ length: n }, (_, i) => {
+    if (kind === 'blob') return { x: 0.75 * normal(rng), y: 0.75 * normal(rng) };
+    const two = kind === 'two-circles';
+    const m = two ? Math.ceil(n / 2) : n;
+    const k = two ? Math.floor(i / 2) : i;
+    const t = (2 * Math.PI * (k + rng())) / m;
+    const [cx, r] = two ? [i % 2 === 0 ? -0.75 : 0.75, 0.6] : [0, 1];
+    return { x: cx + r * Math.cos(t) + noise * normal(rng), y: r * Math.sin(t) + noise * normal(rng) };
+  });
+}
