@@ -41,8 +41,8 @@ function GridLines({
           y1={MARGIN.top}
           x2={Math.round(xScale(t) * 100) / 100}
           y2={MARGIN.top + innerH}
-          stroke="var(--color-border)"
           strokeOpacity={0.3}
+          style={{ stroke: 'var(--color-border)' }}
         />
       ))}
       {yTicks.map((t) => (
@@ -52,8 +52,8 @@ function GridLines({
           y1={Math.round(yScale(t) * 100) / 100}
           x2={MARGIN.left + innerW}
           y2={Math.round(yScale(t) * 100) / 100}
-          stroke="var(--color-border)"
           strokeOpacity={0.3}
+          style={{ stroke: 'var(--color-border)' }}
         />
       ))}
     </>
@@ -86,9 +86,8 @@ function TickLabels({
           y={MARGIN.top + innerH + 16}
           textAnchor="middle"
           fontSize={9}
-          fill="var(--color-text)"
           opacity={0.5}
-          style={{ fontFamily: 'var(--font-sans)' }}
+          style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
         >
           {t}
         </text>
@@ -100,9 +99,8 @@ function TickLabels({
           y={Math.round(yScale(t) * 100) / 100 + 3}
           textAnchor="end"
           fontSize={9}
-          fill="var(--color-text)"
           opacity={0.5}
-          style={{ fontFamily: 'var(--font-sans)' }}
+          style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
         >
           {formatY ? formatY(t) : t}
         </text>
@@ -129,9 +127,8 @@ function AxisLabels({
         y={MARGIN.top + innerH + 32}
         textAnchor="middle"
         fontSize={11}
-        fill="var(--color-text)"
         opacity={0.7}
-        style={{ fontFamily: 'var(--font-sans)' }}
+        style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
       >
         {xLabel}
       </text>
@@ -140,10 +137,9 @@ function AxisLabels({
         y={MARGIN.top + innerH / 2}
         textAnchor="middle"
         fontSize={11}
-        fill="var(--color-text)"
         opacity={0.7}
         transform={`rotate(-90, 14, ${MARGIN.top + innerH / 2})`}
-        style={{ fontFamily: 'var(--font-sans)' }}
+        style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
       >
         {yLabel}
       </text>
@@ -297,10 +293,10 @@ export default function LandscapeVisualizer() {
             y1={Math.round(diagYScale(0) * 100) / 100}
             x2={Math.round(diagXScale(axisMax) * 100) / 100}
             y2={Math.round(diagYScale(axisMax) * 100) / 100}
-            stroke="var(--color-text)"
             strokeOpacity={0.3}
             strokeWidth={1}
             strokeDasharray="4,3"
+            style={{ stroke: 'var(--color-text)' }}
           />
 
           {/* Diagram points */}
@@ -312,8 +308,8 @@ export default function LandscapeVisualizer() {
               r={p.death - p.birth > 0.3 ? 6 : 3.5}
               fill="#534AB7"
               fillOpacity={p.death - p.birth > 0.3 ? 0.85 : 0.5}
-              stroke="var(--color-surface)"
               strokeWidth={1}
+              style={{ stroke: 'var(--color-surface)' }}
             />
           ))}
         </svg>

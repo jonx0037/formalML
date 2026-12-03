@@ -114,8 +114,8 @@ export default function BootstrapExplorer() {
             y1={MARGIN.top}
             x2={Math.round(xScale(t) * 100) / 100}
             y2={MARGIN.top + innerH}
-            stroke="var(--color-border)"
             strokeOpacity={0.3}
+            style={{ stroke: 'var(--color-border)' }}
           />
         ))}
         {yTicks.map((t) => (
@@ -125,8 +125,8 @@ export default function BootstrapExplorer() {
             y1={Math.round(yScale(t) * 100) / 100}
             x2={MARGIN.left + innerW}
             y2={Math.round(yScale(t) * 100) / 100}
-            stroke="var(--color-border)"
             strokeOpacity={0.3}
+            style={{ stroke: 'var(--color-border)' }}
           />
         ))}
 
@@ -138,9 +138,8 @@ export default function BootstrapExplorer() {
             y={MARGIN.top + innerH + 16}
             textAnchor="middle"
             fontSize={9}
-            fill="var(--color-text)"
             opacity={0.5}
-            style={{ fontFamily: 'var(--font-sans)' }}
+            style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
           >
             {t}
           </text>
@@ -152,9 +151,8 @@ export default function BootstrapExplorer() {
             y={Math.round(yScale(t) * 100) / 100 + 3}
             textAnchor="end"
             fontSize={9}
-            fill="var(--color-text)"
             opacity={0.5}
-            style={{ fontFamily: 'var(--font-sans)' }}
+            style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
           >
             {t}
           </text>
@@ -166,9 +164,8 @@ export default function BootstrapExplorer() {
           y={MARGIN.top + innerH + 32}
           textAnchor="middle"
           fontSize={11}
-          fill="var(--color-text)"
           opacity={0.7}
-          style={{ fontFamily: 'var(--font-sans)' }}
+          style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
         >
           Birth
         </text>
@@ -177,10 +174,9 @@ export default function BootstrapExplorer() {
           y={MARGIN.top + innerH / 2}
           textAnchor="middle"
           fontSize={11}
-          fill="var(--color-text)"
           opacity={0.7}
           transform={`rotate(-90, 14, ${MARGIN.top + innerH / 2})`}
-          style={{ fontFamily: 'var(--font-sans)' }}
+          style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
         >
           Death
         </text>
@@ -191,10 +187,10 @@ export default function BootstrapExplorer() {
           y1={Math.round(yScale(0) * 100) / 100}
           x2={Math.round(xScale(axisMax) * 100) / 100}
           y2={Math.round(yScale(axisMax) * 100) / 100}
-          stroke="var(--color-text)"
           strokeOpacity={0.3}
           strokeWidth={1}
           strokeDasharray="4,3"
+          style={{ stroke: 'var(--color-text)' }}
         />
 
         {/* Confidence band */}
@@ -216,8 +212,8 @@ export default function BootstrapExplorer() {
             r={p.significant ? 6 : 3.5}
             fill={p.significant ? 'steelblue' : '#999'}
             fillOpacity={p.significant ? 0.85 : 0.6}
-            stroke="var(--color-surface)"
             strokeWidth={p.significant ? 1.5 : 0.5}
+            style={{ stroke: 'var(--color-surface)' }}
           />
         ))}
       </svg>
