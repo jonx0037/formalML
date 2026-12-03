@@ -121,17 +121,16 @@ export default function StabilityExplorer() {
               y1={MARGIN.top}
               x2={Math.round(scatterScales.xScale(t) * 100) / 100}
               y2={MARGIN.top + scatterInnerH}
-              stroke="var(--color-border)"
               strokeOpacity={0.3}
+              style={{ stroke: 'var(--color-border)' }}
             />
             <text
               x={Math.round(scatterScales.xScale(t) * 100) / 100}
               y={MARGIN.top + scatterInnerH + 14}
               textAnchor="middle"
               fontSize={9}
-              fill="var(--color-text)"
               opacity={0.5}
-              style={{ fontFamily: 'var(--font-sans)' }}
+              style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
             >
               {t}
             </text>
@@ -144,17 +143,16 @@ export default function StabilityExplorer() {
               y1={Math.round(scatterScales.yScale(t) * 100) / 100}
               x2={MARGIN.left + innerW}
               y2={Math.round(scatterScales.yScale(t) * 100) / 100}
-              stroke="var(--color-border)"
               strokeOpacity={0.3}
+              style={{ stroke: 'var(--color-border)' }}
             />
             <text
               x={MARGIN.left - 6}
               y={Math.round(scatterScales.yScale(t) * 100) / 100 + 3}
               textAnchor="end"
               fontSize={9}
-              fill="var(--color-text)"
               opacity={0.5}
-              style={{ fontFamily: 'var(--font-sans)' }}
+              style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
             >
               {t}
             </text>
@@ -170,8 +168,8 @@ export default function StabilityExplorer() {
             r={3.5}
             fill="steelblue"
             fillOpacity={0.75}
-            stroke="var(--color-surface)"
             strokeWidth={0.5}
+            style={{ stroke: 'var(--color-surface)' }}
           />
         ))}
       </svg>
@@ -197,17 +195,16 @@ export default function StabilityExplorer() {
                 y1={MARGIN.top}
                 x2={Math.round(chartScales.xScale(t) * 100) / 100}
                 y2={MARGIN.top + chartInnerH}
-                stroke="var(--color-border)"
                 strokeOpacity={0.3}
+                style={{ stroke: 'var(--color-border)' }}
               />
               <text
                 x={Math.round(chartScales.xScale(t) * 100) / 100}
                 y={MARGIN.top + chartInnerH + 14}
                 textAnchor="middle"
                 fontSize={9}
-                fill="var(--color-text)"
                 opacity={0.5}
-                style={{ fontFamily: 'var(--font-sans)' }}
+                style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
               >
                 {t}
               </text>
@@ -220,17 +217,16 @@ export default function StabilityExplorer() {
                 y1={Math.round(chartScales.yScale(t) * 100) / 100}
                 x2={MARGIN.left + innerW}
                 y2={Math.round(chartScales.yScale(t) * 100) / 100}
-                stroke="var(--color-border)"
                 strokeOpacity={0.3}
+                style={{ stroke: 'var(--color-border)' }}
               />
               <text
                 x={MARGIN.left - 6}
                 y={Math.round(chartScales.yScale(t) * 100) / 100 + 3}
                 textAnchor="end"
                 fontSize={9}
-                fill="var(--color-text)"
                 opacity={0.5}
-                style={{ fontFamily: 'var(--font-sans)' }}
+                style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
               >
                 {t}
               </text>
@@ -243,9 +239,8 @@ export default function StabilityExplorer() {
             y={MARGIN.top + chartInnerH + 26}
             textAnchor="middle"
             fontSize={10}
-            fill="var(--color-text)"
             opacity={0.6}
-            style={{ fontFamily: 'var(--font-sans)' }}
+            style={{ fill: 'var(--color-text)', fontFamily: 'var(--font-sans)' }}
           >
             σ (perturbation)
           </text>
@@ -264,8 +259,8 @@ export default function StabilityExplorer() {
             cy={Math.round(chartScales.yScale(bottleneckDistance) * 100) / 100}
             r={5}
             fill="coral"
-            stroke="var(--color-surface)"
             strokeWidth={2}
+            style={{ stroke: 'var(--color-surface)' }}
           />
         </svg>
       </div>
