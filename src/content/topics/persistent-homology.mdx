@@ -37,7 +37,19 @@ references:
     authors: "David Cohen-Steiner, Herbert Edelsbrunner & John Harer"
     year: 2007
     url: "https://doi.org/10.1007/s00454-006-1276-5"
-    note: "The foundational stability result; Theorem 5 in this topic"
+    note: "The foundational stability result; Theorem 2 in this topic"
+  - type: "paper"
+    title: "Computing Persistent Homology"
+    authors: "Afra Zomorodian & Gunnar Carlsson"
+    year: 2005
+    url: "https://doi.org/10.1007/s00454-004-1146-y"
+    note: "The Structure Theorem for modules of finite type (Theorem 4)"
+  - type: "paper"
+    title: "Decomposition of Pointwise Finite-Dimensional Persistence Modules"
+    authors: "William Crawley-Boevey"
+    year: 2015
+    url: "https://arxiv.org/abs/1210.0819"
+    note: "Interval decomposition beyond finite type"
   - type: "book"
     title: "Computational Topology: An Introduction"
     authors: "Herbert Edelsbrunner & John Harer"
@@ -416,15 +428,15 @@ satisfying $v_{t,t} = \text{id}$ and $v_{s,t} = v_{r,t} \circ v_{s,r}$ for $s \l
 
 The persistence module arising from a filtration $K_0 \subseteq K_1 \subseteq \cdots$ is the family of homology groups $V_t = H_k(K_t)$, with the maps $v_{s,t}$ induced by the inclusions $K_s \hookrightarrow K_t$. The maps tell us which features at scale $s$ "survive to" scale $t$.
 
-<TheoremBlock type="theorem" number={4} title="Structure Theorem for Persistence Modules">
-Every pointwise finite-dimensional persistence module $\mathbb{V}$ over a field $\mathbb{F}$ decomposes uniquely (up to reordering) into a direct sum of **interval modules**:
+<TheoremBlock type="theorem" number={4} title="Structure Theorem for Persistence Modules (Zomorodian & Carlsson, 2005)">
+Every persistence module $\mathbb{V}$ of **finite type** over a field $\mathbb{F}$ — finite-dimensional at every index and changing at only finitely many indices, as for the filtration of a finite complex — decomposes uniquely (up to reordering) into a finite direct sum of **interval modules**:
 
 $$\mathbb{V} \cong \bigoplus_{i=1}^{n} \mathbb{I}[b_i, d_i)$$
 
 where $\mathbb{I}[b, d)$ is the module that is $\mathbb{F}$ for $t \in [b, d)$ and $0$ elsewhere. Each interval $[b_i, d_i)$ corresponds to one bar in the persistence barcode.
 </TheoremBlock>
 
-This is the theorem that makes barcodes well-defined. Without it, the barcode would be an arbitrary visualization choice; with it, the barcode is the *unique* decomposition of the persistence module into indecomposable summands. The proof relies on the classification of finitely generated modules over a principal ideal domain — the same algebraic machinery that gives the Jordan normal form for matrices.
+This is the theorem that makes barcodes well-defined. Without it, the barcode would be an arbitrary visualization choice; with it, the barcode is the *unique* decomposition of the persistence module into indecomposable summands. The proof relies on the classification of finitely generated modules over a principal ideal domain — the same algebraic machinery that gives the Jordan normal form for matrices. The decomposition also holds for every pointwise finite-dimensional module over $\mathbb{R}$ (Crawley-Boevey, 2015), at the cost of possibly infinitely many intervals with endpoints of any type.
 
 <TheoremBlock type="remark">
 The Structure Theorem **fails** for multi-parameter persistence. When the filtration is indexed by $\mathbb{R}^2$ (or any poset more complex than a total order), persistence modules do not decompose into interval summands. There is no barcode. This is the fundamental obstacle to multi-parameter persistence theory, and a major open area in applied algebraic topology. Partial invariants exist (rank invariants, persistence landscapes for multi-parameter data), but no complete discrete invariant comparable to the barcode.
@@ -486,9 +498,11 @@ for noise_std in [0.0, 0.1, 0.2, 0.3, 0.5]:
     noisy_dgm = ripser(noisy_cloud, maxdim=1)['dgms'][1]
 
     bn = bottleneck(base_dgm, noisy_dgm)
-    linf = np.max(np.abs(noise)) if noise_std > 0 else 0
-    print(f"noise σ={noise_std:.1f}: ||perturbation||∞={linf:.3f}, d_B={bn:.3f}, "
-          f"bound holds: {bn <= linf + 1e-10 or noise_std == 0}")
+    # Each point moves by at most delta (Euclidean), so every pairwise
+    # distance changes by at most 2*delta and the theorem gives d_B <= 2*delta
+    delta = np.max(np.linalg.norm(noise, axis=1))
+    print(f"noise σ={noise_std:.1f}: max displacement δ={delta:.3f}, d_B={bn:.3f}, "
+          f"bound d_B ≤ 2δ holds: {bn <= 2 * delta + 1e-10}")
 ```
 
 ### Vectorization: Persistence Images for ML
@@ -655,10 +669,11 @@ for c, d in pairs:
 import gudhi
 import numpy as np
 
-# Height function on a sampled torus
-n = 500
-theta = np.random.uniform(0, 2 * np.pi, n)
-phi = np.random.uniform(0, 2 * np.pi, n)
+# Sample a torus (tube radius r around a circle of radius R)
+rng = np.random.default_rng(0)
+n = 2000
+theta = rng.uniform(0, 2 * np.pi, n)
+phi = rng.uniform(0, 2 * np.pi, n)
 R, r = 2.0, 1.0
 torus = np.column_stack([
     (R + r * np.cos(phi)) * np.cos(theta),
@@ -666,16 +681,23 @@ torus = np.column_stack([
     r * np.sin(phi)
 ])
 
-# Build alpha complex and compute extended persistence
+# Alpha complex capped at a scale where it is a torus (Betti 1, 2, 1).
+# Uncapped, the Delaunay complex would fill the convex hull.
 alpha = gudhi.AlphaComplex(points=torus)
-stree = alpha.create_simplex_tree()
+stree = alpha.create_simplex_tree(max_alpha_square=0.25)
 
-# Extended persistence of the height function (z-coordinate)
-# gudhi computes this via the extended filtration
+# Height function: the x-coordinate (the torus stood upright along x),
+# which is Morse — one minimum, two saddles, one maximum.
+height = torus[:, 0]
+for v in range(n):
+    stree.assign_filtration([v], height[v])
+
+# extend_filtration() reads only the vertex values and builds the
+# extended (sublevel-then-superlevel) filtration of the height function
 stree.extend_filtration()
-dgms = stree.extended_persistence()
+dgms = stree.extended_persistence(min_persistence=0.5)
 
-print("Extended persistence pairs by type:")
+print("Extended persistence pairs by type (persistence > 0.5):")
 for i, (name, dgm) in enumerate(zip(
     ['Ordinary', 'Relative', 'Extended+', 'Extended-'], dgms)):
     print(f"  {name}: {len(dgm)} pairs")
