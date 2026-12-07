@@ -27,7 +27,7 @@ estimatedReadTime: 50
 abstract: "Proximal methods extend gradient descent to non-smooth and constrained optimization by replacing the gradient step with a proximal operator — the point that best balances minimizing the objective and staying close to the current iterate. We develop the theory from the proximal operator definition through three layers of increasing generality: forward-backward splitting (proximal gradient descent) handles composite objectives where one term is smooth and one is prox-friendly, yielding the ISTA algorithm for the Lasso; FISTA accelerates this from O(1/k) to the optimal O(1/k²) rate via Nesterov momentum; Douglas–Rachford splitting and ADMM extend the framework to problems where both terms are non-smooth or where variable splitting enables parallel computation. The Moreau envelope provides the smoothing bridge that connects proximal operators to gradient-based reasoning, while the soft-thresholding operator emerges as the workhorse proximal map underlying sparse recovery. Throughout, we connect each algorithm to the convex analysis foundations — subdifferentials, conjugate functions, and the fundamental optimality condition 0 ∈ ∂f(x*) — and to the convergence machinery developed in the Gradient Descent topic."
 connections:
   - topic: "convex-analysis"
-    relationship: "Every proximal operator solves a convex minimization problem. The subdifferential optimality condition 0 ∈ ∂f(x*) from Convex Analysis becomes the fixed-point condition x* = prox_f(x*) that characterizes solutions. Conjugate functions and the Moreau envelope are conjugate-dual objects connected by the Fenchel–Moreau theorem."
+    relationship: "Every proximal operator solves a convex minimization problem. The subdifferential optimality condition 0 ∈ ∂f(x*) from Convex Analysis becomes the fixed-point condition x* = prox_f(x*) that characterizes solutions. Conjugate functions and the Moreau envelope are conjugate-dual objects connected by the Moreau decomposition M_f + M_{f*} = (1/2)‖·‖²."
   - topic: "gradient-descent"
     relationship: "Proximal gradient descent generalizes gradient descent to composite objectives F = g + h. When h = 0 (no non-smooth term), the proximal step reduces to the identity and we recover vanilla gradient descent. The convergence analysis parallels the Descent Lemma framework, and FISTA inherits the Nesterov acceleration machinery."
   - topic: "spectral-theorem"
@@ -131,7 +131,7 @@ $$\mathrm{prox}_{\lambda f}(v) = \arg\min_{x \in \mathbb{R}^n} \left\{ f(x) + \f
 The minimizer exists and is unique because the objective is $\frac{1}{\lambda}$-strongly convex (the quadratic penalty dominates at large $\|x\|$, and the sum of a convex and a strongly convex function is strongly convex).
 </TheoremBlock>
 
-The parameter $\lambda$ controls the tradeoff between the two competing objectives. When $\lambda$ is small, the quadratic penalty dominates — the proximal operator stays close to $v$, barely moving. When $\lambda$ is large, the function $f$ dominates — the proximal operator moves toward the minimizer of $f$ itself. In the limit $\lambda \to 0$, $\mathrm{prox}_{\lambda f}(v) \to v$ (don't move); in the limit $\lambda \to \infty$, $\mathrm{prox}_{\lambda f}(v) \to \arg\min f$ (jump to the global minimizer).
+The parameter $\lambda$ controls the tradeoff between the two competing objectives. When $\lambda$ is small, the quadratic penalty dominates — the proximal operator stays close to $v$, barely moving. When $\lambda$ is large, the function $f$ dominates — the proximal operator moves toward the minimizer of $f$ itself. In the limit $\lambda \to 0$, $\mathrm{prox}_{\lambda f}(v) \to v$ (don't move) for any $v$ in the closure of $\mathrm{dom}\, f$; a point outside it is projected onto that closure, since the prox never leaves $\mathrm{dom}\, f$ (the indicator example below is the extreme case). In the limit $\lambda \to \infty$, if $f$ has a minimizer, $\mathrm{prox}_{\lambda f}(v)$ converges to the projection of $v$ onto $\arg\min f$ (jump to the nearest global minimizer).
 
 The proximal operator has an elegant characterization in terms of fixed points that connects it directly to the optimality conditions from [Convex Analysis](/topics/convex-analysis).
 
@@ -249,7 +249,7 @@ Moreover, $\nabla M_\lambda f$ is Lipschitz continuous with constant $1/\lambda$
 <TheoremBlock type="proof">
 Let $p(v) = \mathrm{prox}_{\lambda f}(v)$. By definition, $p(v)$ minimizes $h(x, v) = f(x) + \frac{1}{2\lambda}\|x - v\|^2$ over $x$. The envelope is $M_\lambda f(v) = h(p(v), v)$.
 
-By the envelope theorem (or direct computation), we differentiate with respect to $v$, using the fact that $p(v)$ is the minimizer (so the $\partial h / \partial x$ term vanishes at $x = p(v)$):
+By the envelope theorem, we differentiate with respect to $v$, using the fact that $p(v)$ is the minimizer (so the $\partial h / \partial x$ term vanishes at $x = p(v)$). This step is a heuristic when $f$ is non-smooth, since $h$ is then not differentiable in $x$; a rigorous derivation goes through the conjugate $f^*$ and the Moreau decomposition (Beck 2017, Ch. 6):
 
 $$\nabla_v M_\lambda f(v) = \frac{\partial h}{\partial v}\bigg|_{x = p(v)} = \frac{1}{\lambda}(v - p(v))$$
 
@@ -357,7 +357,7 @@ for k in range(max_iter):
     x = soft_threshold(x_half, eta * lam_lasso)     # prox step on h
 ```
 
-**The regularization path.** As $\lambda$ varies from large to small, the ISTA solution traces a path from zero (complete sparsity) to the least-squares solution (no regularization). This path reveals which features enter the model first — the most important predictors appear at larger $\lambda$ values. Computing the full regularization path is a standard diagnostic for choosing $\lambda$ in practice.
+**The regularization path.** As $\lambda$ varies from large to small, the ISTA solution traces a path from zero (complete sparsity) to the least-squares solution (no regularization). This path reveals which features enter the model first. With standardized columns, the first feature to enter (at the largest $\lambda$) is the one most correlated with the response; later entry order is a useful signal but not a reliable ranking of importance when features are correlated. Computing the full regularization path is a standard diagnostic for choosing $\lambda$ in practice.
 
 ![ISTA: soft-thresholding, regularization path, and sparsity vs regularization strength](/images/topics/proximal-methods/ista-soft-thresholding.png)
 
@@ -374,21 +374,21 @@ $$y_k = x_k + \frac{t_{k-1} - 1}{t_k}(x_k - x_{k-1})$$
 $$x_{k+1} = \mathrm{prox}_{\eta h}\!\left(y_k - \eta \nabla g(y_k)\right)$$
 $$t_{k+1} = \frac{1 + \sqrt{1 + 4t_k^2}}{2}$$
 
-with $t_0 = 1$, converges at rate
+with $t_0 = 1$, $x_{-1} = x_0$, and step size $\eta = 1/L$, converges at rate
 
-$$F(x_k) - F(x^*) \leq \frac{2L\|x_0 - x^*\|^2}{(k+1)^2}$$
+$$F(x_k) - F(x^*) \leq \frac{2L\|x_0 - x^*\|^2}{(k+1)^2} \qquad (k \geq 1)$$
 
 This is $O(1/k^2)$ — optimal for first-order methods on the composite class.
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-The proof follows Nesterov's estimation sequence technique, adapted to the composite setting. The key is the momentum schedule $t_k$ satisfying $t_k^2 - t_k \leq t_{k-1}^2$, which ensures the sequence $t_k$ grows as $t_k \sim k/2$ for large $k$.
+The proof follows Nesterov's estimation sequence technique, adapted to the composite setting. The key is the momentum schedule: the update for $t_{k+1}$ solves $t_{k+1}^2 - t_{k+1} = t_k^2$ exactly. The Lyapunov argument below needs only the inequality $t_{k+1}^2 - t_{k+1} \leq t_k^2$, but an upper bound alone cannot force $t_k$ to grow; the equality does, since it gives $t_{k+1} = \frac{1 + \sqrt{1 + 4t_k^2}}{2} \geq t_k + \frac{1}{2}$, so $t_k \geq (k+2)/2$ and $t_k \sim k/2$ for large $k$.
 
-Define the Lyapunov function $E_k = t_k^2(F(x_k) - F(x^*)) + \frac{L}{2}\|u_k - x^*\|^2$, where $u_k = x_{k-1} + t_k(x_k - x_{k-1})$. Using the sufficient decrease property from the proximal gradient step and the momentum relation, one shows $E_{k+1} \leq E_k$. Since $E_0 = F(x_0) - F(x^*) + \frac{L}{2}\|x_0 - x^*\|^2$, we get
+The iterate $x_k$ is weighted by $t_{k-1}$. For $k \geq 1$, define the Lyapunov function $E_k = t_{k-1}^2(F(x_k) - F(x^*)) + \frac{L}{2}\|u_k - x^*\|^2$, where $u_k = x_{k-1} + t_{k-1}(x_k - x_{k-1})$. Using the sufficient decrease property from the proximal gradient step and the momentum relation, one shows $E_{k+1} \leq E_k$. The chain starts at $E_1$. The first step has no momentum ($y_0 = x_0$), so $x_1$ is a plain proximal gradient step, and with $t_0 = 1$ we have $u_1 = x_1$. The inequality from the proof of Theorem 2, with $x = x^*$, then gives $F(x_1) - F(x^*) \leq \frac{L}{2}\bigl(\|x_0 - x^*\|^2 - \|x_1 - x^*\|^2\bigr)$, that is, $E_1 \leq \frac{L}{2}\|x_0 - x^*\|^2$. Hence, for every $k \geq 1$,
 
-$$t_k^2(F(x_k) - F(x^*)) \leq E_0 \leq \frac{L}{2}\|x_0 - x^*\|^2 + (F(x_0) - F(x^*))$$
+$$t_{k-1}^2(F(x_k) - F(x^*)) \leq E_k \leq E_1 \leq \frac{L}{2}\|x_0 - x^*\|^2$$
 
-and since $t_k \geq (k+1)/2$, the $O(1/k^2)$ bound follows.
+and since $t_{k-1} \geq (k+1)/2$, dividing by $t_{k-1}^2$ gives the stated $2L\|x_0 - x^*\|^2/(k+1)^2$. (Starting the chain at $x_0$ instead would add an $F(x_0) - F(x^*)$ term to the bound.)
 </TheoremBlock>
 
 The momentum schedule $t_{k+1} = \frac{1 + \sqrt{1 + 4t_k^2}}{2}$ is the signature feature. As $k \to \infty$, the momentum coefficient $(t_{k-1} - 1)/t_k \to 1$, meaning the extrapolation step becomes increasingly aggressive. This is why FISTA trajectories can *overshoot* — the momentum pushes past the current iterate, trading local stability for faster global convergence.
@@ -397,15 +397,14 @@ The momentum schedule $t_{k+1} = \frac{1 + \sqrt{1 + 4t_k^2}}{2}$ is the signatu
 # FISTA for Lasso
 x = np.zeros(p)
 x_prev = x.copy()
-t_k = 1.0
+t_prev, t_k = 1.0, 1.0                              # t_{k-1}, t_k (t_0 = 1)
 
 for k in range(max_iter):
-    t_next = (1 + np.sqrt(1 + 4 * t_k**2)) / 2
-    y = x + ((t_k - 1) / t_next) * (x - x_prev)   # momentum extrapolation
+    y = x + ((t_prev - 1) / t_k) * (x - x_prev)    # momentum extrapolation
     x_prev = x.copy()
     x_half = y - eta * A.T @ (A @ y - b)            # gradient step on g (at y)
     x = soft_threshold(x_half, eta * lam_lasso)      # prox step on h
-    t_k = t_next
+    t_prev, t_k = t_k, (1 + np.sqrt(1 + 4 * t_k**2)) / 2
 ```
 
 **When does acceleration matter?** The gap between $O(1/k)$ and $O(1/k^2)$ is most dramatic when high accuracy is needed — to reach $\epsilon = 10^{-6}$, ISTA needs $O(1/\epsilon)$ iterations while FISTA needs $O(1/\sqrt{\epsilon})$. For well-conditioned problems or moderate accuracy, ISTA may suffice. For ill-conditioned sparse recovery or high-precision scientific computing, FISTA's speedup is substantial.
@@ -437,7 +436,7 @@ The canonical application is **basis pursuit**: minimize $\|x\|_1$ subject to $A
 Let $f, g$ be proper, closed, convex functions with $\mathrm{ri}(\mathrm{dom}\, f) \cap \mathrm{ri}(\mathrm{dom}\, g) \neq \emptyset$, and suppose $f + g$ has a minimizer. Then the Douglas–Rachford map $T$ (with $z_{k+1} = T z_k$) has a fixed point $\bar{z}$, and for any $z_0 \in \mathbb{R}^n$ and $\gamma > 0$ the iterates satisfy:
 
 1. $y_k = \mathrm{prox}_{\gamma f}(z_k)$ converges to a minimizer $x^*$ of $f + g$.
-2. The **fixed-point residual** decays at rate $o(1/k)$: $\|z_{k+1} - z_k\|^2 \leq \dfrac{\|z_0 - \bar{z}\|^2}{k+1}$, and in fact $k\,\|z_{k+1} - z_k\|^2 \to 0$.
+2. The squared **fixed-point residual** decays at rate $o(1/k)$ (so the residual itself is $o(1/\sqrt{k})$): $\|z_{k+1} - z_k\|^2 \leq \dfrac{\|z_0 - \bar{z}\|^2}{k+1}$, and in fact $k\,\|z_{k+1} - z_k\|^2 \to 0$.
 </TheoremBlock>
 
 Why a residual rather than the objective gap? In basis pursuit $g$ is the indicator of $\{Ax = b\}$, so $(f + g)(y_k) = +\infty$ whenever $y_k$ is off the affine set — which is nearly every iterate, because $y_k$ comes out of soft-thresholding, not out of the projection. The natural progress measure is how far $z_k$ is from being a fixed point. Since $z_{k+1} - z_k = \mathrm{prox}_{\gamma g}(2y_{k+1} - z_k) - y_{k+1}$, the residual is the gap between the two proximal outputs, and it vanishes exactly at a fixed point. The rate comes from firm nonexpansiveness of $T = \tfrac{1}{2}(I + R_{\gamma g} R_{\gamma f})$: each step gives $\|z_{k+1} - \bar{z}\|^2 \leq \|z_k - \bar{z}\|^2 - \|z_{k+1} - z_k\|^2$, so the squared residuals sum to at most $\|z_0 - \bar{z}\|^2$; they are also nonincreasing (because $T$ is nonexpansive), so the $(k+1)$-th is at most the average of the first $k+1$, and a nonincreasing summable sequence is $o(1/k)$. Objective-value rates for Douglas–Rachford do exist, but only for a surrogate that evaluates $f$ and $g$ at the two different proximal outputs, not for $(f + g)(y_k)$ (Davis & Yin 2016).
@@ -503,7 +502,7 @@ The algorithm converges when both residuals are small. The standard stopping cri
 **Sensitivity to $\rho$.** The penalty parameter $\rho$ has a significant effect on convergence speed but does not affect the final solution. Large $\rho$ enforces the consensus constraint more aggressively, which drives the primal residual down quickly but inflates the dual residual (which carries a factor of $\rho$); small $\rho$ does the opposite, favoring a small dual residual at the cost of slower primal convergence (the $x$ and $z$ updates are more independent). In practice, adaptive $\rho$ schemes that increase $\rho$ when the primal residual is large and decrease it when the dual residual is large can dramatically improve convergence.
 
 <TheoremBlock type="remark">
-**ADMM as Douglas–Rachford on the dual.** ADMM applied to the consensus problem $\min f(x) + g(z)$ s.t. $x = z$ is equivalent to applying Douglas–Rachford splitting to the **dual problem**. This explains why the two share their convergence theory — ADMM's primal and dual residuals inherit the $o(1/k)$ fixed-point-residual rate of Theorem 4, applied to the dual — and why the penalty parameter $\rho$ in ADMM plays the same role as the step-size parameter $\gamma$ in DR. The primal-dual structure of ADMM provides richer convergence diagnostics (two residuals instead of one), which is a practical advantage.
+**ADMM as Douglas–Rachford on the dual.** ADMM applied to the consensus problem $\min f(x) + g(z)$ s.t. $x = z$ is equivalent to applying Douglas–Rachford splitting to the **dual problem**. This explains why the two share their convergence theory — ADMM's primal and dual residuals inherit the fixed-point-residual rate of Theorem 4, applied to the dual, so their *squares* decay at $o(1/k)$ (the residuals themselves at $o(1/\sqrt{k})$) — and why the penalty parameter $\rho$ in ADMM plays the same role as the step-size parameter $\gamma$ in DR. The primal-dual structure of ADMM provides richer convergence diagnostics (two residuals instead of one), which is a practical advantage.
 </TheoremBlock>
 
 <ADMMExplorer client:visible />
@@ -519,15 +518,15 @@ We now have four splitting algorithms — ISTA, FISTA, Douglas–Rachford, and A
 | Algorithm | Setting | Rate (convex) | Rate (strongly convex, $\mu > 0$) |
 |-----------|---------|---------------|-------------------------------------|
 | ISTA (Proximal Gradient) | $g$ smooth + $h$ prox-friendly | $O(LR^2/k)$ | $(1 - \mu/L)^k$ (linear) |
-| FISTA (Accelerated) | $g$ smooth + $h$ prox-friendly | $O(LR^2/k^2)$ (optimal) | $(1 - \sqrt{\mu/L})^k$ (linear, faster) |
+| FISTA (Accelerated) | $g$ smooth + $h$ prox-friendly | $O(LR^2/k^2)$ (optimal) | $(1 - \sqrt{\mu/L})^k$ (linear, faster; constant-momentum variant, not Theorem 3's $t_k$ schedule) |
 | Douglas–Rachford | both non-smooth, both prox-friendly | $o(1/k)$ on $\lVert z_{k+1} - z_k \rVert^2$ (fixed-point residual, not the objective) | — |
-| ADMM | consensus/splitting form | $O(1/k)$ | — |
+| ADMM | consensus/splitting form | $o(1/k)$ on the squared primal and dual residuals $r_k^2, s_k^2$ (DR on the dual; not the objective) | — |
 
 Here $L$ is the smoothness constant of $g$, $R = \|x_0 - x^*\|$ is the initial distance, $\mu$ is the strong convexity parameter, and $\kappa = L/\mu$ is the condition number.
 
 **Key observations:**
 
-1. **FISTA is always at least as fast as ISTA**, and strictly faster when the target accuracy $\epsilon$ is small. The gap widens as $\kappa$ grows: ISTA needs $O(\kappa \log(1/\epsilon))$ iterations while FISTA needs $O(\sqrt{\kappa}\log(1/\epsilon))$.
+1. **FISTA's guarantee is always at least as strong as ISTA's**, and strictly stronger when the target accuracy $\epsilon$ is small. The gap widens as $\kappa$ grows: ISTA needs $O(\kappa \log(1/\epsilon))$ iterations while (constant-momentum) FISTA needs $O(\sqrt{\kappa}\log(1/\epsilon))$. This compares worst-case bounds; on a particular instance, FISTA's non-monotone iterates can trail ISTA's for a while.
 
 2. **Strong convexity accelerates both ISTA and FISTA** from sublinear to linear convergence. The practical message: if you know your problem is strongly convex, the convergence is exponentially faster.
 
@@ -651,8 +650,8 @@ Proximal methods sit at the intersection of convex analysis, gradient-based opti
 
 | Topic | Connection |
 |-------|-----------|
-| **[Convex Analysis](/topics/convex-analysis)** | Every proximal operator solves a convex minimization problem. The subdifferential optimality condition $0 \in \partial f(x^*)$ becomes the fixed-point condition $x^* = \mathrm{prox}_f(x^*)$. Conjugate functions and the Moreau envelope are dual objects connected by the Fenchel–Moreau theorem. |
-| **[Gradient Descent & Convergence](/topics/gradient-descent)** | Proximal gradient descent generalizes gradient descent to composite objectives $F = g + h$. When $h = 0$, the proximal step reduces to the identity and we recover vanilla GD. The convergence analysis parallels the Descent Lemma, and FISTA inherits Nesterov's momentum machinery. Mirror descent from GD is a special case of the proximal point algorithm with Bregman divergence. |
+| **[Convex Analysis](/topics/convex-analysis)** | Every proximal operator solves a convex minimization problem. The subdifferential optimality condition $0 \in \partial f(x^*)$ becomes the fixed-point condition $x^* = \mathrm{prox}_f(x^*)$. Conjugate functions and the Moreau envelope are dual objects connected by the Moreau decomposition $M_f + M_{f^*} = \frac{1}{2}\|\cdot\|^2$ (with $\lambda = 1$). |
+| **[Gradient Descent & Convergence](/topics/gradient-descent)** | Proximal gradient descent generalizes gradient descent to composite objectives $F = g + h$. When $h = 0$, the proximal step reduces to the identity and we recover vanilla GD. The convergence analysis parallels the Descent Lemma, and FISTA inherits Nesterov's momentum machinery. Mirror descent from GD is a linearized Bregman proximal step: the proximal-point idea applied to the linear model of $f$, with a Bregman divergence in place of Euclidean distance. |
 | **[The Spectral Theorem](/topics/spectral-theorem)** | The condition number $\kappa = L/\mu$ that governs proximal gradient convergence involves eigenvalues of the Hessian. For quadratic $g(x) = \frac{1}{2}x^\top A x$, the Spectral Theorem gives the eigendecomposition that determines $L$ and $\mu$. |
 | **[Singular Value Decomposition](/topics/svd)** | The proximal operator of the nuclear norm $\|X\|_* = \sum \sigma_i$ requires computing the SVD and applying soft-thresholding to the singular values — the *singular value thresholding* operator, which is the key subroutine in low-rank matrix recovery. |
 | **[Lagrangian Duality & KKT](/topics/lagrangian-duality)** | ADMM is a dual decomposition method: it applies Douglas–Rachford to the dual of the consensus problem. The KKT conditions generalize the fixed-point characterization $0 \in \partial f(x^*)$ to constrained settings. |

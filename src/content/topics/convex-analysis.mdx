@@ -160,7 +160,7 @@ Convex sets are everywhere. Here are the workhorses:
 - **Halfspaces:** $\{x : a^T x \leq b\}$ for a fixed $a \neq 0$ and $b$. Every linear inequality defines a halfspace, and every halfspace is convex.
 - **Balls:** $\{x : \|x - c\| \leq r\}$ in any norm. Euclidean balls, $\ell_1$ balls (cross-polytopes), $\ell_\infty$ balls (cubes).
 - **Polyhedra:** $\{x : Ax \leq b\}$ — intersections of finitely many halfspaces.
-- **Cones:** $\{x : \|x\|_2 \leq t\}$ (the second-order cone), and the positive semidefinite cone $\mathbb{S}^n_+ = \{X \in \mathbb{R}^{n \times n} : X = X^T, X \succeq 0\}$.
+- **Cones:** the second-order cone $\{(x, t) \in \mathbb{R}^n \times \mathbb{R} : \|x\|_2 \leq t\}$, and the positive semidefinite cone $\mathbb{S}^n_+$ (next item).
 - **The PSD cone $\mathbb{S}^n_+$:** The set of all $n \times n$ symmetric positive semidefinite matrices. Its structure is governed by the [Spectral Theorem](/topics/spectral-theorem) — a symmetric matrix is PSD if and only if all its eigenvalues are nonneg.
 
 Convexity is preserved by intersection (any intersection of convex sets is convex), by affine maps (if $C$ is convex, then $f(C) = \{Ax + b : x \in C\}$ is convex), and by inverse affine maps (if $C$ is convex, then $f^{-1}(C) = \{x : Ax + b \in C\}$ is convex).
@@ -265,7 +265,7 @@ We prove the finite case. Let $x_1, \ldots, x_k$ be values with weights $\theta_
 
 **Base case** ($k = 2$): This is exactly the definition of convexity.
 
-**Inductive step:** Assume the result holds for $k - 1$ points. Write:
+**Inductive step:** Assume the result holds for $k - 1$ points. If $\theta_k = 1$, the other weights are all zero and both sides equal $f(x_k)$. Otherwise $\theta_k < 1$, and we can write:
 
 $$\sum_{i=1}^k \theta_i x_i = \theta_k x_k + (1 - \theta_k) \sum_{i=1}^{k-1} \frac{\theta_i}{1 - \theta_k} x_i$$
 
@@ -384,7 +384,7 @@ These rules are the backbone of solvers like CVXPY. They verify convexity by par
 
 ### The Perspective Function
 
-If $f$ is convex, then its **perspective** $g(x, t) = t \, f(x/t)$ for $t > 0$ is also convex. This construction appears in information theory (the KL divergence is the perspective of $-\log$) and in conic optimization.
+If $f$ is convex, then its **perspective** $g(x, t) = t \, f(x/t)$ for $t > 0$ is also convex. This construction appears in information theory and in conic optimization. The KL divergence $\sum_i p_i \log(p_i / q_i)$ is a sum of perspectives of $-\log$: each term is $p_i \cdot \bigl(-\log(q_i / p_i)\bigr)$, the perspective evaluated at $(q_i, p_i)$, which is why KL is jointly convex in $(p, q)$.
 
 ![Operations preserving convexity: weighted sums, pointwise max, and perspective function](/images/topics/convex-analysis/operations-preserving-convexity.png)
 
@@ -416,14 +416,14 @@ The **biconjugation theorem** is the central duality result: applying the conjug
 <TheoremBlock type="theorem" number={4} title="Fenchel–Moreau Biconjugation">
 If $f$ is a closed convex function (i.e., lower semicontinuous, convex, and proper), then $f^{**} = f$.
 
-If $f$ is not convex, then $f^{**}$ is the **convex envelope** of $f$ — the largest convex function that lies below $f$.
+If $f$ is not closed and convex (but has at least one affine minorant), then $f^{**}$ is the **closed convex envelope** of $f$ — the largest closed convex function that lies below $f$.
 
 <TheoremBlock type="proof">
 *Proof sketch.* We always have $f^{**} \leq f$ (apply the supremum definition twice). For the reverse inequality when $f$ is closed and convex: at any point $x_0$, by the supporting hyperplane theorem, there exists $s_0$ such that $f(x_0) = s_0^T x_0 - f^*(s_0)$. Then $f^{**}(x_0) \geq s_0^T x_0 - f^*(s_0) = f(x_0)$.
 </TheoremBlock>
 </TheoremBlock>
 
-Biconjugation is the foundation of Lagrangian duality in optimization: the dual problem is the conjugate of the primal, and strong duality says that solving the dual recovers the primal optimum — under convexity.
+Biconjugation is the foundation of Lagrangian duality in optimization: the dual problem is the conjugate of the primal, and strong duality says that solving the dual recovers the primal optimum — under convexity plus a constraint qualification such as Slater's condition (see [Lagrangian Duality](/topics/lagrangian-duality)).
 
 ![Conjugate functions: geometric construction, conjugate pairs, and biconjugation (convex envelope)](/images/topics/convex-analysis/conjugate-functions.png)
 
@@ -478,8 +478,8 @@ The subdifferential obeys sum and chain rules (with some caveats):
 
 - **Sum rule:** $\partial(f_1 + f_2)(x) \supseteq \partial f_1(x) + \partial f_2(x)$ (Minkowski sum). Equality holds when a constraint qualification is satisfied (e.g., one of the functions is continuous at $x$).
 - **Scalar multiplication:** $\partial(\alpha f)(x) = \alpha \, \partial f(x)$ for $\alpha > 0$.
-- **Chain rule:** For $h(x) = g(Ax + b)$ with $g$ convex, $\partial h(x) = A^T \partial g(Ax + b)$.
-- **Connection to conjugates:** $s \in \partial f(x)$ if and only if $x \in \partial f^*(s)$ if and only if $f(x) + f^*(s) = s^T x$ (the Fenchel–Young equality).
+- **Chain rule:** For $h(x) = g(Ax + b)$ with $g$ convex, $\partial h(x) \supseteq A^T \partial g(Ax + b)$. Equality holds under a constraint qualification: the range of $x \mapsto Ax + b$ must meet $\mathrm{ri}(\mathrm{dom}\, g)$, which is automatic when $g$ is finite-valued.
+- **Connection to conjugates:** For $f$ closed, proper, and convex, $s \in \partial f(x)$ if and only if $x \in \partial f^*(s)$ if and only if $f(x) + f^*(s) = s^T x$ (the Fenchel–Young equality).
 
 <SubgradientExplorer client:visible />
 
@@ -511,7 +511,7 @@ Geometrically: we can always find a hyperplane that is tangent to $C$ at any bou
 
 These theorems have far-reaching consequences:
 
-- **SVM margin:** The separating hyperplane between two classes of labeled data is the maximum-margin classifier.
+- **SVM margin:** Any hyperplane separating two linearly separable classes of labeled data is a valid linear classifier; the SVM picks the one with the maximum margin.
 - **Farkas' lemma:** A direct consequence of separation, and the foundation of LP duality and the KKT conditions.
 - **Duality in convex optimization:** The entire theory of Lagrangian duality rests on separating the epigraph of the objective from a set defined by the constraints.
 
@@ -546,7 +546,7 @@ print(f"Optimal value: {problem.value:.4f}")
 print(f"Solution sparsity: {np.sum(np.abs(x.value) < 1e-6)} / {x.size} zeros")
 ```
 
-CVXPY verifies that `sum_squares` is convex nondecreasing, the affine map `A @ x - b` composes correctly, `norm1` is convex, and `x >= 0` is a valid convex constraint. If any rule is violated, CVXPY rejects the problem before solving.
+CVXPY verifies that `sum_squares` is convex and that its argument `A @ x - b` is affine (a convex function of an affine expression is convex, with no monotonicity needed — `sum_squares` is not nondecreasing on $\mathbb{R}^n$), `norm1` is convex, and `x >= 0` is a valid convex constraint. If any rule is violated, CVXPY rejects the problem before solving.
 
 ### Numerical Convexity Verification
 
