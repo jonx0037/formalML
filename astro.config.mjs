@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeExternalLinks from 'rehype-external-links';
+import remarkSingleLineDisplayMath from './src/lib/remarkSingleLineDisplayMath.mjs';
 
 // MDX's JSX path turns a GFM table cell's `align` into `style="text-align:…"`, but `optimize`
 // serializes static subtrees as plain HTML and would keep the obsolete `align` attribute.
@@ -31,7 +32,8 @@ export default defineConfig({
   // with it the build peaks at ~4.1 GB and the rendered pages are unchanged.
   integrations: [react(), mdx({ optimize: true })],
   markdown: {
-    remarkPlugins: [remarkMath],
+    // remarkSingleLineDisplayMath must follow remarkMath: it rewrites the nodes remarkMath creates.
+    remarkPlugins: [remarkMath, remarkSingleLineDisplayMath],
     rehypePlugins: [
       rehypeKatex,
       [rehypeExternalLinks, { target: '_blank', rel: ['noopener', 'noreferrer'] }],
