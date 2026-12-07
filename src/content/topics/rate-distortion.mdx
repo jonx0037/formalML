@@ -76,7 +76,7 @@ import VAERateDistortionExplorer from '../../components/viz/VAERateDistortionExp
 
 ## Overview & Motivation
 
-[Shannon's source coding theorem](/topics/shannon-entropy) establishes that the entropy rate $H$ is the fundamental limit of *lossless* compression. But lossless compression is often wildly impractical: a raw audio CD uses 1,411 kbps; MP3 achieves perceptually transparent quality at 128 kbps — a 10× reduction by accepting controlled distortion. JPEG, H.264, and every streaming codec you've ever used make the same bargain: trade fidelity for bits.
+[Shannon's source coding theorem](/topics/shannon-entropy) establishes that the entropy rate $H$ is the fundamental limit of *lossless* compression. But lossless compression is often wildly impractical: a raw audio CD uses 1,411 kbps; MP3 achieves perceptually transparent quality at 128 kbps — an 11× reduction by accepting controlled distortion. JPEG, H.264, and every streaming codec you've ever used make the same bargain: trade fidelity for bits.
 
 **Rate-distortion theory** answers the question that lossless coding leaves open: *if we allow an average distortion of at most $D$, what is the minimum number of bits per source symbol we must transmit?* The answer is the **rate-distortion function** $R(D)$, which Shannon proved is the solution to a convex optimization problem over conditional distributions:
 
@@ -222,7 +222,7 @@ Now let $d_i = \mathbb{E}[d(X_i, \hat{X}_i)]$ be the expected per-symbol distort
 
 $$R \geq \frac{1}{n}\sum_{i=1}^n I(X_i; \hat{X}_i) \geq \frac{1}{n}\sum_{i=1}^n R(d_i) \geq R\!\left(\frac{1}{n}\sum_{i=1}^n d_i\right) = R(D_n)$$
 
-So $R \geq R(D_n)$, meaning any rate below $R(D)$ cannot achieve distortion $D$.
+So $R \geq R(D_n)$. If the code meets the distortion target, $D_n \leq D$, then because $R(\cdot)$ is non-increasing (Proposition 1(ii)), $R \geq R(D_n) \geq R(D)$. So any rate below $R(D)$ cannot achieve distortion $D$.
 </TheoremBlock>
 
 The theorem is the operational backbone of lossy compression. The achievability proof is constructive (random coding with joint typicality), while the converse is information-theoretic (any code, no matter how clever, must respect $R(D)$).
@@ -246,12 +246,18 @@ where $H_b(\cdot)$ is the binary entropy function. For $D > \min(p, 1-p)$, we ha
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-The optimal test channel is a binary symmetric channel BSC($D$): it flips each bit independently with probability $D$. Under this channel:
+**Lower bound.** Take any test channel with $\Pr(X \neq \hat{X}) \leq D$. Since $X$ is recovered from $\hat{X}$ and the error indicator $X \oplus \hat{X}$, and conditioning cannot increase entropy,
 
-- The expected distortion is exactly $D$ (the flip probability).
-- The mutual information is $I(X; \hat{X}) = H(X) - H(X|\hat{X}) = H_b(p) - H_b(D)$.
+$$H(X | \hat{X}) = H(X \oplus \hat{X} \mid \hat{X}) \leq H(X \oplus \hat{X}) = H_b\big(\Pr(X \neq \hat{X})\big) \leq H_b(D),$$
 
-We verify this is optimal by checking the KKT conditions. The Lagrangian is $L = I(X; \hat{X}) + s\, \mathbb{E}[d(X, \hat{X})]$ with slope parameter $s$. The optimal test channel satisfies $p(\hat{x}|x) \propto q(\hat{x}) \exp(s\, d(x, \hat{x}))$, which for Hamming distortion gives the BSC structure. The distortion constraint is active ($\mathbb{E}[d] = D$), confirming the solution.
+where the last step uses that $H_b$ is increasing on $[0, \frac{1}{2}]$ and $D \leq \min(p, 1-p) \leq \frac{1}{2}$. Hence $I(X; \hat{X}) = H_b(p) - H(X|\hat{X}) \geq H_b(p) - H_b(D)$.
+
+**Achievability.** The optimal test channel is easiest to describe as a *backward* channel: $X = \hat{X} \oplus Z$, where $Z \sim \text{Bernoulli}(D)$ is independent of $\hat{X}$ and $\hat{X} \sim \text{Bernoulli}(r)$ with $r = (p - D)/(1 - 2D)$, chosen so that $\Pr(X = 1) = r(1-D) + (1-r)D = p$. Under this channel:
+
+- The expected distortion is exactly $\Pr(Z = 1) = D$.
+- Given $\hat{X}$, the source is $\hat{X}$ flipped with probability $D$, so $H(X|\hat{X}) = H_b(D)$ and $I(X; \hat{X}) = H_b(p) - H_b(D)$, meeting the lower bound.
+
+In the forward direction this is a binary symmetric channel BSC($D$) only for the uniform source $p = \frac{1}{2}$; for $p \neq \frac{1}{2}$ the two flip probabilities $\Pr(\hat{X} \neq X \mid X = x)$ differ (for $p = 0.3$, $D = 0.1$ they are about $0.036$ and $0.25$).
 
 At $D = 0$: $R(0) = H_b(p) - H_b(0) = H_b(p) = H(X)$, recovering lossless compression.
 
@@ -277,7 +283,7 @@ The mutual information under this channel:
 
 $$I(X; \hat{X}) = h(X) - h(X|\hat{X}) = \frac{1}{2}\log_2(2\pi e \sigma^2) - \frac{1}{2}\log_2(2\pi e D) = \frac{1}{2}\log_2\frac{\sigma^2}{D}$$
 
-This is optimal because the Gaussian source uniquely achieves the Shannon lower bound (Proposition 2 below) with equality.
+This is optimal because it meets the Shannon lower bound (Proposition 2 below) with equality: $h(X) - \frac{1}{2}\log_2(2\pi e D) = \frac{1}{2}\log_2\frac{\sigma^2}{D}$.
 
 At $D = \sigma^2$: we can reproduce everything as the mean (zero), achieving zero rate.
 </TheoremBlock>
@@ -287,23 +293,25 @@ The Gaussian $R(D)$ has a particularly clean interpretation: halving the distort
 ### Parametric Form and the Shannon Lower Bound
 
 <TheoremBlock type="theorem" number={4} title="Parametric Form of R(D)">
-The rate-distortion function can be written parametrically via the slope $s < 0$:
+The rate-distortion function can be written parametrically via the slope $s < 0$. Measuring rate in nats (natural logarithms, to match the base-$e$ exponential),
 
-$$R(s) = -s\, D(s) + \sum_x p(x) \log_2 \left[\sum_{\hat{x}} \exp\!\big(s\, d(x, \hat{x})\big)\right]^{-1}$$
+$$R(s) = s\, D(s) - \sum_x p(x) \ln \left[\sum_{\hat{x}} q_s(\hat{x}) \exp\!\big(s\, d(x, \hat{x})\big)\right]$$
 
 $$D(s) = \sum_x \sum_{\hat{x}} p(x)\, p_s(\hat{x}|x)\, d(x, \hat{x})$$
 
-where $p_s(\hat{x}|x) \propto q_s(\hat{x}) \exp\!\big(s\, d(x, \hat{x})\big)$ is the optimal test channel at slope $s$, and $q_s(\hat{x})$ is its marginal. The slope $s$ is the Lagrange multiplier from the [Lagrangian dual](/topics/lagrangian-duality) of the rate-distortion optimization.
+where $p_s(\hat{x}|x) \propto q_s(\hat{x}) \exp\!\big(s\, d(x, \hat{x})\big)$ is the optimal test channel at slope $s$, and $q_s(\hat{x})$ is its marginal. Divide by $\ln 2$ to convert $R(s)$ to bits. The slope $s$ is the Lagrange multiplier from the [Lagrangian dual](/topics/lagrangian-duality) of the rate-distortion optimization, and it equals $dR/dD$ at $D(s)$ with $R$ in nats.
+
+For example, for the uniform binary source at $D = \frac{1}{4}$: $s = \ln\frac{1}{3}$, $q_s$ is uniform, and $R = \frac{1}{4}\ln\frac{1}{3} - \ln\frac{2}{3} \approx 0.1308$ nats $= 0.1887$ bits $= 1 - H_b(\frac{1}{4})$.
 </TheoremBlock>
 
-For the binary source, the slope parameter is $s = \log_2\!\big(D/(1-D)\big)$ and the test channel is BSC($D$). For the Gaussian source, $s = -1/(2D \ln 2)$, and the backward test channel adds $\mathcal{N}(0, D)$ noise.
+For the binary source, the slope parameter is $s = \ln\!\big(D/(1-D)\big)$ and the backward test channel is $X = \hat{X} \oplus Z$ with $Z \sim \text{Bernoulli}(D)$ (a forward BSC($D$) when $p = \frac{1}{2}$). For the Gaussian source, $s = -1/(2D)$, and the backward test channel adds $\mathcal{N}(0, D)$ noise. Both are slopes of $R(D)$ in nats; with $R$ in bits the slopes are $\log_2\!\big(D/(1-D)\big)$ and $-1/(2D \ln 2)$.
 
 <TheoremBlock type="proposition" number={2} title="Shannon Lower Bound">
 For any continuous source $X$ with differential entropy $h(X)$ and squared error distortion:
 
 $$R(D) \geq h(X) - \frac{1}{2}\log_2(2\pi e D)$$
 
-with equality if and only if $X$ is Gaussian. This is the **Shannon lower bound** (SLB).
+with equality if and only if $X$ can be written as $X = \hat{X} + Z$ with $Z \sim \mathcal{N}(0, D)$ independent of $\hat{X}$. This is the **Shannon lower bound** (SLB). A Gaussian $X \sim \mathcal{N}(0, \sigma^2)$ meets it with equality for every $D \leq \sigma^2$, but it is not the only source that does: the mixture $X = \pm 1 + \mathcal{N}(0, 1)$ (equal weights) meets it for every $D \leq 1$, taking $\hat{X} = \pm 1 + \mathcal{N}(0, 1 - D)$.
 </TheoremBlock>
 
 <TheoremBlock type="proof">
@@ -311,14 +319,18 @@ Starting from the definition:
 
 $$R(D) = \min I(X; \hat{X}) = \min \big[h(X) - h(X|\hat{X})\big] = h(X) - \max h(X|\hat{X})$$
 
-Since $\text{Var}(X|\hat{X}) \leq \mathbb{E}[(X - \hat{X})^2] \leq D$, the conditional entropy is bounded by $h(X|\hat{X}) \leq \frac{1}{2}\log_2(2\pi e D)$ — because the Gaussian maximizes differential entropy for a given variance. Therefore:
+For any test channel with $\mathbb{E}[(X - \hat{X})^2] \leq D$, translation invariance of differential entropy, the fact that conditioning cannot increase it, and the Gaussian's maximal entropy at a given second moment give
+
+$$h(X|\hat{X}) = h(X - \hat{X} \mid \hat{X}) \leq h(X - \hat{X}) \leq \frac{1}{2}\log_2\!\big(2\pi e\, \mathbb{E}[(X - \hat{X})^2]\big) \leq \frac{1}{2}\log_2(2\pi e D)$$
+
+Therefore:
 
 $$R(D) \geq h(X) - \frac{1}{2}\log_2(2\pi e D)$$
 
-Equality holds when $X|\hat{X}$ is Gaussian with variance $D$, which happens exactly when $X$ itself is Gaussian.
+Equality needs all three steps to be tight: $Z = X - \hat{X}$ must be independent of $\hat{X}$, Gaussian, and have variance exactly $D$. That is the condition $X = \hat{X} + Z$, $Z \sim \mathcal{N}(0, D) \perp \hat{X}$, in the statement.
 </TheoremBlock>
 
-The Shannon lower bound tells us that the Gaussian source is the *hardest* to compress (among sources with the same variance), in the sense that it requires the most bits at every distortion level.
+The Gaussian source is the *hardest* to compress among sources with the same variance, in the sense that it requires the most bits at every distortion level. The Shannon lower bound alone does not show this, because it bounds $R(D)$ from below. The other half is a matching upper bound (Berger, 1971): every source with variance $\sigma^2$ has $R(D) \leq \frac{1}{2}\log_2(\sigma^2/D)$, the Gaussian's value. The SLB then shows how much less a non-Gaussian source can need: since $h(X) \leq \frac{1}{2}\log_2(2\pi e \sigma^2)$, the two bounds squeeze $R(D)$ into a band whose width is the source's gap from Gaussianity.
 
 ![Closed-form solutions — binary test channel, Gaussian R(D), Shannon lower bound](/images/topics/rate-distortion/closed-form-solutions.png)
 
@@ -347,19 +359,19 @@ The algorithm converges to the optimal test channel for the given slope $s < 0$.
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-The Lagrangian of the rate-distortion optimization is
+With the slope $s < 0$, the Lagrangian of the rate-distortion optimization (in nats) is
 
-$$L = I(X; \hat{X}) + s\, \mathbb{E}[d(X, \hat{X})]$$
+$$L = I(X; \hat{X}) - s\, \mathbb{E}[d(X, \hat{X})] = I(X; \hat{X}) + |s|\, \mathbb{E}[d(X, \hat{X})]$$
 
-This decomposes into two subproblems when we alternate between optimizing the test channel $p(\hat{x}|x)$ and the output marginal $q(\hat{x})$. Each step decreases $L$:
+so distortion is penalized with weight $|s|$. Writing the mutual information in its variational form $I(X; \hat{X}) = \min_q \sum_x p(x) \sum_{\hat{x}} p(\hat{x}|x) \ln \frac{p(\hat{x}|x)}{q(\hat{x})}$ turns $L$ into a function $F(p(\hat{x}|x), q)$ of two arguments, and the algorithm alternates between them. Each step decreases $F$:
 
-- **Step 1** minimizes $L$ over $p(\hat{x}|x)$ for fixed $q(\hat{x})$. The solution is the Gibbs distribution $p(\hat{x}|x) \propto q(\hat{x}) \exp(s\, d(x, \hat{x}))$, obtained by setting the functional derivative to zero.
-- **Step 2** minimizes $L$ over $q(\hat{x})$ for fixed $p(\hat{x}|x)$. The optimal $q(\hat{x})$ is the marginal $\sum_x p(x) p(\hat{x}|x)$, which minimizes the KL divergence $D_{\mathrm{KL}}(p(\hat{x}|x) \| q(\hat{x}))$.
+- **Step 1** minimizes $F$ over $p(\hat{x}|x)$ for fixed $q(\hat{x})$. The solution is the Gibbs distribution $p(\hat{x}|x) \propto q(\hat{x}) \exp(s\, d(x, \hat{x}))$, obtained by setting the functional derivative to zero (with $s < 0$ it favors low-distortion reproductions).
+- **Step 2** minimizes $F$ over $q(\hat{x})$ for fixed $p(\hat{x}|x)$. The optimal $q(\hat{x})$ is the marginal $\sum_x p(x) p(\hat{x}|x)$, which minimizes the average KL divergence $\sum_x p(x)\, D_{\mathrm{KL}}(p(\cdot|x) \| q)$.
 
-Since $L$ is bounded below and decreases at each step, the algorithm converges. Since the original problem is convex, the limit is the global optimum.
+Since $F$ is bounded below and decreases at each step, the objective values converge. Monotone decrease alone does not give the global optimum. What does is that $F$ is *jointly* convex in the pair $(p(\hat{x}|x), q)$, and for alternating minimization of such a KL-type objective the limit is the global minimum (Csiszár & Tusnády, 1984). This is a sketch; see Cover & Thomas, Ch. 10, for the full convergence argument.
 </TheoremBlock>
 
-The connection to the **EM algorithm** is direct: Step 1 is analogous to the E-step (computing a posterior given current parameters), and Step 2 is analogous to the M-step (updating parameters given the posterior). Both algorithms exploit the same alternating minimization structure on convex objectives.
+The connection to the **EM algorithm** is direct: Step 1 is analogous to the E-step (computing a posterior given current parameters), and Step 2 is analogous to the M-step (updating parameters given the posterior). Both are alternating minimizations of a KL-type objective in the Csiszár–Tusnády sense. The difference is convexity: the BA objective is jointly convex, which is why BA reaches the global optimum, while the EM objective generally is not, so EM is only guaranteed to reach a stationary point.
 
 <BlahutArimotoExplorer client:visible />
 
@@ -437,7 +449,7 @@ $$H(Y|T) - H(Y|X) = \sum_t p(t) \sum_x p(x|t)\, D_{\mathrm{KL}}\!\big(p(y|x) \| 
 
 where $d_{IB}(x, t) = D_{\mathrm{KL}}\!\big(p(y|x) \| p(y|t)\big)$ is the KL distortion measure. This is non-negative (by Gibbs' inequality) and equals zero only when $T$ preserves the full conditional $p(y|x)$.
 
-**Step 3: Reformulate as rate-distortion.** Since $H(Y|X)$ is a constant of the source, the constraint $H(Y|T) \leq H(Y) - I_0$ becomes $\mathbb{E}[d_{IB}(X, T)] \leq D$ for $D = H(Y) - I_0 - H(Y|X) = I(X;Y) - I_0$. The IB objective $\min I(X; T)$ subject to this expected distortion constraint is exactly the rate-distortion problem with the distortion measure $d_{IB}$.
+**Step 3: Reformulate as rate-distortion.** Since $H(Y|X)$ is a constant of the source, the constraint $H(Y|T) \leq H(Y) - I_0$ becomes $\mathbb{E}[d_{IB}(X, T)] \leq D$ for $D = H(Y) - I_0 - H(Y|X) = I(X;Y) - I_0$. The IB objective $\min I(X; T)$ subject to this expected distortion constraint has the form of the rate-distortion problem with the distortion measure $d_{IB}$. One caveat separates it from classical rate-distortion: $d_{IB}(x, t)$ depends on the encoder itself, through $p(y|t) = \sum_x p(x|t)\, p(y|x)$. So the IB is a rate-distortion problem with a *self-consistent* distortion. For a fixed $p(y|t)$ it is an ordinary $R(D)$ problem, which is why the IB iterations add a third update, for $p(y|t)$, to the two Blahut–Arimoto steps.
 </TheoremBlock>
 
 <TheoremBlock type="proposition" number={4} title="IB Curve Properties">
@@ -445,7 +457,7 @@ The IB curve — the set of achievable $(I(X;T), I(T;Y))$ pairs — has the foll
 
 **(i)** It is a **concave** function of $I(X;T)$.
 
-**(ii)** $I(T;Y) = 0$ when $I(X;T) = 0$ (no compression implies no relevance).
+**(ii)** $I(T;Y) = 0$ when $I(X;T) = 0$ (complete compression, where $T$ carries nothing about $X$, leaves no relevance, by the data processing inequality $I(T;Y) \leq I(X;T)$).
 
 **(iii)** $I(T;Y) = I(X;Y)$ when $I(X;T) = H(X)$ (perfect representation preserves all relevance).
 
@@ -512,7 +524,7 @@ For the Markov chain $X \to \hat{X} \to \tilde{X}$ (post-processing the compress
 
 $$I(X; \tilde{X}) \leq I(X; \hat{X})$$
 
-by the data processing inequality. Since $R(D)$ is non-increasing, post-processing cannot improve the rate-distortion trade-off: it can only increase distortion or maintain it (if the processing is sufficient statistic-preserving).
+by the data processing inequality. Post-processing cannot beat the rate-distortion curve: $\tilde{X}$ is itself the output of a valid test channel, so with $\tilde{D} = \mathbb{E}[d(X, \tilde{X})]$ we get $I(X; \hat{X}) \geq I(X; \tilde{X}) \geq R(\tilde{D})$. The rate already spent on $\hat{X}$ pays for whatever distortion the post-processing reaches. Post-processing *can* lower distortion (a better decoder, for example), but only to levels that rate already allowed. The DPI bounds information, not distortion.
 </TheoremBlock>
 
 <TheoremBlock type="proposition" number={6} title="Successive Refinement">
@@ -520,7 +532,7 @@ A source $X$ is **successively refinable** if the rate-distortion curve can be a
 
 $$R_1 = R(D_1), \qquad R_1 + R_2 = R(D_2)$$
 
-**Theorem (Equitz & Cover, 1991):** A source is successively refinable if and only if the optimal test channels at $D_1$ and $D_2$ form a Markov chain $\hat{X}_2 \to \hat{X}_1 \to X$. The Gaussian source with squared error is successively refinable.
+**Theorem (Equitz & Cover, 1991):** A source is successively refinable if and only if there are optimal test channels at $D_1$ and $D_2$ that form a Markov chain $X \to \hat{X}_2 \to \hat{X}_1$: the coarse reproduction is a degraded version of the fine one. The Gaussian source with squared error is successively refinable.
 </TheoremBlock>
 
 Successive refinement is the theoretical foundation of progressive coding (JPEG progressive, scalable video coding): a base layer provides coarse quality, and enhancement layers refine it without wasting bits.
@@ -536,7 +548,7 @@ Rate-distortion theory connects directly to modern ML through three bridges: the
 ### VAE Loss as Rate-Distortion
 
 <TheoremBlock type="remark" title="VAE Loss as Rate-Distortion">
-The VAE objective (ELBO) can be written as:
+The VAE loss (the *negative* ELBO, which training minimizes) can be written as:
 
 $$\mathcal{L}_{\text{VAE}} = \underbrace{\mathbb{E}_{q(z|x)}[-\log p(x|z)]}_{\text{distortion } D} + \underbrace{D_{\mathrm{KL}}\!\big(q(z|x) \| p(z)\big)}_{\text{rate } R}$$
 
@@ -597,7 +609,7 @@ Modern learned image and video codecs operationalize rate-distortion theory dire
 
 $$\mathcal{L} = \underbrace{\mathbb{E}[\| x - \hat{x} \|^2]}_{\text{distortion}} + \lambda \underbrace{\mathbb{E}[-\log p(\hat{z})]}_{\text{rate}}$$
 
-where $\hat{z}$ is the quantized latent representation and $p(\hat{z})$ is the learned entropy model. Different $\lambda$ values trace out the operational R(D) curve of the neural codec. Frameworks like CompressAI (Ballé et al.) achieve state-of-the-art image compression by learning both the transform and the entropy model jointly.
+where $\hat{z}$ is the quantized latent representation and $p(\hat{z})$ is the learned entropy model. Different $\lambda$ values trace out the operational R(D) curve of the neural codec. Models in this family (Ballé et al., 2017 and 2018) achieve state-of-the-art image compression by learning both the transform and the entropy model jointly. InterDigital's CompressAI library (Bégaint et al., 2020) collects reference implementations of them.
 
 ![Computational notes — VAE operating points, β-VAE trade-off, framework table](/images/topics/rate-distortion/computational-notes.png)
 
