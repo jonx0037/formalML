@@ -236,7 +236,7 @@ Let $X \in \mathbb{R}^{n \times d}$ be a centered data matrix with SVD $X = U \S
 
 ### Numerical Superiority of the SVD
 
-Forming $X^T X$ explicitly squares the condition number: $\kappa(X^T X) = \kappa(X)^2$. For ill-conditioned data, the smallest eigenvalues can be lost to floating-point roundoff. The SVD computes the same decomposition directly on $X$, preserving numerical accuracy. This is why **every serious PCA implementation uses the SVD internally**.
+Forming $X^T X$ explicitly squares the condition number: $\kappa(X^T X) = \kappa(X)^2$. For ill-conditioned data, the smallest eigenvalues can be lost to floating-point roundoff. The SVD computes the same decomposition directly on $X$, preserving numerical accuracy. This is why PCA implementations **default to the SVD** unless speed wins out: since version 1.5, scikit-learn's `svd_solver='auto'` switches to `'covariance_eigh'` (an eigendecomposition of the $d \times d$ covariance) when there are fewer than 1,000 features and more than 10 times as many samples, accepting the squared condition number in exchange for speed.
 
 <TheoremBlock type="definition" number={1} title="Condition number for PCA">
 The condition number of PCA is $\kappa = \sigma_1 / \sigma_d$ (the ratio of the largest to smallest singular value of $X$). When $\kappa$ is large, the data is ill-conditioned for PCA — the smallest principal components are unreliable.
@@ -413,7 +413,7 @@ This is exactly the PCA reconstruction: project onto the top $k$ PCs, then recon
 The effective rank of a matrix measures how many singular values contribute meaningfully. Two common definitions:
 
 - **Hard threshold**: $r_\varepsilon = |\{i : \sigma_i > \varepsilon \cdot \sigma_1\}|$ for some tolerance $\varepsilon$.
-- **Entropy-based** (Roy & Vetterli, 2007): $\text{erank}(A) = \exp\left(-\sum_{i} p_i \log p_i\right)$ where $p_i = \sigma_i^2 / \|A\|_F^2$.
+- **Entropy-based**: $\text{erank}(A) = \exp\left(-\sum_{i} p_i \log p_i\right)$ where $p_i = \sigma_i^2 / \|A\|_F^2$. This is an energy-weighted variant of the effective rank of Roy & Vetterli (2007), who use $p_i = \sigma_i / \sum_j \sigma_j$; the figure below uses the energy-weighted version.
 
 When the effective rank is much smaller than $\min(m, n)$, the data is approximately low-rank and PCA is highly effective.
 </TheoremBlock>
@@ -432,13 +432,13 @@ The entropy-based effective rank has a nice information-theoretic interpretation
 
 | Class | When to use | Algorithm |
 |-------|-------------|-----------|
-| `PCA(n_components=k)` | Moderate data; exact PCA | Full SVD via LAPACK or randomized SVD (auto) |
+| `PCA(n_components=k)` | Moderate data; exact PCA | `'auto'` (≥ 1.5): covariance eigendecomposition if $d < 1000$ and $n > 10d$; else randomized SVD if the data exceed $500 \times 500$ and $k$ is below 80% of $\min(n, d)$; else full LAPACK SVD |
 | `PCA(svd_solver='randomized')` | Large $d$, small $k$ | Halko–Martinsson–Tropp randomized SVD |
 | `IncrementalPCA(n_components=k)` | Out-of-core / streaming | Incremental SVD update |
 | `TruncatedSVD(n_components=k)` | Sparse matrices (text, graphs) | ARPACK or randomized |
 
 <TheoremBlock type="remark">
-`PCA` centers the data automatically. `TruncatedSVD` does **not** center — use it for sparse data where centering would destroy sparsity (e.g., TF-IDF matrices in LSA).
+`PCA` centers the data automatically. In current versions (1.5 and later) it also accepts sparse input with the `'arpack'` or `'covariance_eigh'` solvers and centers it implicitly, so the sparse matrix is never densified. `TruncatedSVD` does **not** center at all: it factors the raw sparse matrix, which is exactly what LSA on TF-IDF matrices calls for.
 </TheoremBlock>
 
 ### Standardize or Not?
@@ -459,7 +459,7 @@ The **biplot** (Gabriel, 1971) simultaneously displays observations (PC scores) 
 - **Observations** are plotted as points using PC scores $(z_{i1}, z_{i2})$.
 - **Variables** are plotted as arrows (loading vectors) showing each original feature's contribution to the PCs.
 - **Arrow length** indicates the feature's variance explained by the displayed PCs.
-- **Arrow angle** between two features approximates their correlation (small angle ≈ high positive correlation; 90° ≈ uncorrelated; 180° ≈ high negative correlation).
+- **Arrow angle**: the *cosine* of the angle between two features' arrows approximates their correlation (small angle, cosine near 1 ≈ high positive correlation; 90°, cosine 0 ≈ uncorrelated; 180°, cosine near −1 ≈ high negative correlation). The approximation is only as good as the share of each feature's variance that the two displayed PCs capture.
 
 ### Interpreting Loadings
 
@@ -480,7 +480,7 @@ Linear PCA finds directions of maximum variance in the original feature space. B
 **Kernel PCA** (Schölkopf, Smola & Müller, 1998) applies PCA in a high-dimensional (possibly infinite-dimensional) feature space $\phi(x) \in \mathcal{H}$ without ever computing $\phi$ explicitly:
 
 1. Compute the $n \times n$ kernel matrix $K_{ij} = \kappa(x_i, x_j)$ where $\kappa$ is a kernel function.
-2. Center the kernel matrix: $\tilde{K} = K - \frac{1}{n} \mathbf{1} K - \frac{1}{n} K \mathbf{1} + \frac{1}{n^2} \mathbf{1} K \mathbf{1}$.
+2. Center the kernel matrix: $\tilde{K} = K - \frac{1}{n} \mathbf{1} K - \frac{1}{n} K \mathbf{1} + \frac{1}{n^2} \mathbf{1} K \mathbf{1}$, where $\mathbf{1}$ is the $n \times n$ matrix of all ones. Equivalently, $\tilde{K} = HKH$ with the centering matrix $H = I - \frac{1}{n}\mathbf{1}$.
 3. Eigendecompose: $\tilde{K} = \alpha \Lambda \alpha^T$ (Spectral Theorem, since $\tilde{K}$ is symmetric PSD).
 4. The kernel PC scores are $Z_k = \alpha_k \sqrt{\lambda_k}$ for the top $k$ eigenvectors.
 
@@ -560,45 +560,37 @@ The noise variance $\hat{\sigma}^2$ is the average of the discarded eigenvalues 
 def ppca_em(X, k, n_iter=100, missing_mask=None):
     """Probabilistic PCA via EM. missing_mask[i,j]=True means X[i,j] is missing."""
     n, d = X.shape
-    mu = np.nanmean(X, axis=0) if missing_mask is not None else X.mean(axis=0)
+    if missing_mask is None:
+        missing_mask = np.zeros((n, d), dtype=bool)
+    obs_mask = ~missing_mask
+    mu = np.nanmean(np.where(obs_mask, X, np.nan), axis=0)  # held fixed at the observed mean
+    Xc = np.where(obs_mask, X - mu, 0.0)  # centered data, missing entries zeroed
     W = np.random.randn(d, k) * 0.1
     sigma2 = 1.0
 
     for iteration in range(n_iter):
-        # E-step: posterior p(z|x) = N(M^{-1} W^T (x - mu), sigma^2 M^{-1})
-        M = W.T @ W + sigma2 * np.eye(k)
-        M_inv = np.linalg.inv(M)
-
+        # E-step: for each row, using only its observed coordinates o,
+        # p(z | x_o) = N(M_o^{-1} W_o^T (x_o - mu_o), sigma^2 M_o^{-1}),  M_o = W_o^T W_o + sigma^2 I
         Ez = np.zeros((n, k))
         Ezz = np.zeros((n, k, k))
-
         for i in range(n):
-            if missing_mask is not None and np.any(missing_mask[i]):
-                obs = ~missing_mask[i]
-                W_obs = W[obs, :]
-                x_obs = X[i, obs] - mu[obs]
-                M_obs = W_obs.T @ W_obs + sigma2 * np.eye(k)
-                Ez[i] = np.linalg.solve(M_obs, W_obs.T @ x_obs)
-                Ezz[i] = sigma2 * np.linalg.inv(M_obs) + np.outer(Ez[i], Ez[i])
-            else:
-                xi = X[i] - mu
-                Ez[i] = M_inv @ W.T @ xi
-                Ezz[i] = sigma2 * M_inv + np.outer(Ez[i], Ez[i])
+            o = obs_mask[i]
+            M_o = W[o].T @ W[o] + sigma2 * np.eye(k)
+            Ez[i] = np.linalg.solve(M_o, W[o].T @ Xc[i, o])
+            Ezz[i] = sigma2 * np.linalg.inv(M_o) + np.outer(Ez[i], Ez[i])
 
-        # M-step: update W and sigma^2
-        S1 = np.zeros((d, k))
-        S2 = np.zeros((k, k))
+        # M-step for W: row j is fit only on the rows where feature j is observed
+        for j in range(d):
+            rows = obs_mask[:, j]
+            W[j] = np.linalg.solve(Ezz[rows].sum(axis=0), Ez[rows].T @ Xc[rows, j])
+
+        # M-step for sigma^2: average expected squared residual over observed entries
+        sse = 0.0
         for i in range(n):
-            xi = X[i] - mu
-            if missing_mask is not None and np.any(missing_mask[i]):
-                obs = ~missing_mask[i]
-                S1[obs] += np.outer(xi[obs], Ez[i])
-            else:
-                S1 += np.outer(xi, Ez[i])
-            S2 += Ezz[i]
-
-        W = S1 @ np.linalg.inv(S2)
-        # ... (noise variance update continues)
+            o = obs_mask[i]
+            Wo, xo = W[o], Xc[i, o]
+            sse += xo @ xo - 2 * Ez[i] @ (Wo.T @ xo) + np.trace(Ezz[i] @ Wo.T @ Wo)
+        sigma2 = sse / obs_mask.sum()
 
     return W, sigma2, mu
 ```
@@ -620,11 +612,15 @@ where $L$ captures the "clean" low-rank structure and $S$ captures sparse corrup
 ### Principal Component Pursuit
 
 <TheoremBlock type="theorem" number={5} title="Principal Component Pursuit">
-Under mild incoherence conditions, the solution to:
+Let $X = L_0 + S_0 \in \mathbb{R}^{m \times n}$, write $n_{(1)} = \max(m, n)$ and $n_{(2)} = \min(m, n)$, and suppose $L_0$ satisfies the incoherence conditions with parameter $\mu$ and the support of $S_0$ is drawn uniformly at random among all sets of $s$ entries. There are numerical constants $c, \rho_r, \rho_s > 0$ such that if
 
-$$\min_{L, S} \|L\|_* + \lambda \|S\|_1 \quad \text{subject to} \quad L + S = X$$
+$$\operatorname{rank}(L_0) \leq \rho_r \, n_{(2)} \, \mu^{-1} (\log n_{(1)})^{-2} \qquad \text{and} \qquad s \leq \rho_s \, mn,$$
 
-recovers the true $L$ and $S$ exactly, where $\|L\|_*$ is the nuclear norm (sum of singular values) and $\|S\|_1$ is the entry-wise $\ell_1$ norm. The default parameter is $\lambda = 1 / \sqrt{\max(m, n)}$.
+then with probability at least $1 - c \, n_{(1)}^{-10}$, the solution to
+
+$$\min_{L, S} \|L\|_* + \lambda \|S\|_1 \quad \text{subject to} \quad L + S = X, \qquad \lambda = 1 / \sqrt{n_{(1)}},$$
+
+is exactly $(L_0, S_0)$. Here $\|L\|_*$ is the nuclear norm (sum of singular values) and $\|S\|_1$ is the entry-wise $\ell_1$ norm.
 </TheoremBlock>
 
 The nuclear norm promotes low rank; the $\ell_1$ norm promotes sparsity. This convex relaxation can be solved efficiently by the **Alternating Direction Method of Multipliers (ADMM)**.
@@ -700,10 +696,10 @@ where $\alpha > 0$ controls the sparsity–variance trade-off. Larger $\alpha$ �
 Sparse PCA sacrifices optimality (in variance explained) for interpretability (in sparsity of loadings). The trade-off is controlled by the regularization parameter $\alpha$:
 
 - $\alpha = 0$: standard PCA (dense loadings, maximum variance).
-- $\alpha \to \infty$: trivial solution (zero loadings).
+- $\alpha \to \infty$: a single nonzero loading. Since $\|w\|_1 \geq \|w\|_2 = 1$, with equality only at the coordinate vectors $\pm e_j$, a large penalty drives $w$ to the $\pm e_j$ of the feature with the largest variance $\hat{\Sigma}_{jj}$. (The constraint $\|w\| = 1$ rules out zero loadings.)
 - Intermediate $\alpha$: sparse loadings that explain most of the variance.
 
-Several algorithms exist: SCoTLASS (Jolliffe et al., 2003), SPCA (Zou et al., 2006), and the coordinate descent approach in scikit-learn's `SparsePCA`.
+Several algorithms exist: SCoTLASS (Jolliffe et al., 2003) solves this constrained problem directly, and SPCA (Zou et al., 2006) recasts it as an elastic-net regression. scikit-learn's `SparsePCA` optimizes a related but different objective: an $\ell_1$-penalized reconstruction $\tfrac{1}{2}\|X - UV\|_F^2 + \alpha \|V\|_{1,1}$ with $\|U_k\|_2 \leq 1$, solved with LARS by default (coordinate descent is optional), so its `alpha` is not the $\alpha$ above.
 </TheoremBlock>
 
 ```python

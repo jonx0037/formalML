@@ -373,12 +373,14 @@ U_k, sigma_k, Vt_k = svds(A_sparse, k=50)
 
 ### The Golub–Kahan Algorithm (Sketch)
 
-The standard algorithm for computing the SVD in practice (used internally by LAPACK, which numpy calls) works in two phases:
+The classical algorithm for computing the SVD (LAPACK's `gesvd`) works in two phases:
 
 1. **Bidiagonalization:** Reduce $A$ to upper bidiagonal form $B = U_1^T A V_1$ using Householder reflections. This costs $O(mn^2)$ for $m \geq n$.
 2. **Diagonalization:** Apply the implicit QR algorithm to $B$ (iteratively chasing off-diagonal entries to zero). Each iteration costs $O(n)$, and convergence is typically cubic.
 
 The total cost is $O(mn^2)$ for the thin SVD of an $m \times n$ matrix with $m \geq n$.
+
+`numpy.linalg.svd` calls a different LAPACK driver, `gesdd`. It shares phase 1 but replaces the implicit QR iteration in phase 2 with a divide-and-conquer method, which is usually faster when singular vectors are requested.
 
 ### Randomized SVD
 
@@ -468,7 +470,7 @@ The procedure is simple:
 
 1. Build the term-document matrix $A \in \mathbb{R}^{|V| \times |D|}$ (often TF-IDF weighted).
 2. Compute the rank-$k$ truncated SVD: $A_k = U_k \Sigma_k V_k^T$.
-3. The rows of $\Sigma_k V_k^T$ give $k$-dimensional document embeddings.
+3. The columns of $\Sigma_k V_k^T$ (equivalently, the rows of $V_k \Sigma_k$) give $k$-dimensional document embeddings.
 4. The rows of $U_k \Sigma_k$ give $k$-dimensional term embeddings.
 5. Cosine similarity in the reduced space measures semantic similarity.
 
@@ -490,7 +492,7 @@ A = vectorizer.fit_transform(corpus)
 
 # Truncated SVD for LSA
 k = 2
-U, sigma, Vt = svds(A.T, k=k)  # transpose: docs as rows
+U, sigma, Vt = svds(A.T, k=k)  # transpose: terms as rows, docs as columns
 
 # svds returns singular values in ascending order — reverse to descending
 idx = np.argsort(sigma)[::-1]
@@ -526,7 +528,7 @@ This is exactly the spectral decomposition of $\hat{\Sigma}$. We read off:
 - **Eigenvalues of $\hat{\Sigma}$**: $\lambda_i = \sigma_i^2 / (n-1)$.
 - **Projected data**: $X V_k = U_k \Sigma_k$ (the principal component scores).
 
-The SVD approach is numerically superior because it avoids forming $X^T X$ — which squares the condition number. If $\kappa(X) = 10^4$, then $\kappa(X^T X) = 10^8$, and eigendecomposition of $X^T X$ may lose 8 digits of precision. The SVD of $X$ itself keeps full precision.
+The SVD approach is numerically superior because it avoids forming $X^T X$ — which squares the condition number. If $\kappa(X) = 10^4$, then $\kappa(X^T X) = 10^8$, and eigendecomposition of $X^T X$ may lose 8 digits of precision. The SVD of $X$ itself loses only about $\log_{10} \kappa(X) = 4$ digits: the computed singular values have absolute error on the order of $\epsilon_{\text{mach}} \sigma_1$, so the smallest ones carry relative error near $\epsilon_{\text{mach}} \kappa(X)$ rather than $\epsilon_{\text{mach}} \kappa(X)^2$.
 
 ```python
 # PCA via SVD vs. covariance eigendecomposition
