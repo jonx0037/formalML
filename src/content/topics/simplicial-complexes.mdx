@@ -426,7 +426,7 @@ for eps in [0.3, 0.8, 1.2, 1.8]:
 ε=1.8: 12 vertices, 48 edges, 76 triangles
 ```
 
-At $\varepsilon = 0.8$, we get exactly 12 edges forming a cycle — the complex "sees" the circle. By $\varepsilon = 1.8$, the complex is nearly complete (66 possible edges, 220 possible triangles) and the topological signal is lost in combinatorial noise. This is why we need persistent homology: it tracks which features are real (they persist across a range of scales) and which are artifacts.
+At $\varepsilon = 0.8$, we get exactly 12 edges forming a cycle — the complex "sees" the circle. By $\varepsilon = 1.8$, the complex is far denser (48 of the 66 possible edges and 76 of the 220 possible triangles) and the topological signal is lost in combinatorial noise. This is why we need persistent homology: it tracks which features are real (they persist across a range of scales) and which are artifacts.
 
 For real-world analysis, use `ripser` instead of this brute-force construction:
 
@@ -560,10 +560,21 @@ for eps in [0.3, 0.8, 1.2, 1.8]:
     v, e, t = vr_complex(points, eps)
     chi_simplex = len(v) - len(e) + len(t)
     b0, b1 = betti_numbers(list(range(len(v))), e, t)
-    chi_betti = b0 - b1  # β₂ = 0 for dim ≤ 2
+    # No 3-simplices are built, so β₂ = dim ker ∂₂ = (#triangles) − rank ∂₂
+    b2 = len(t) - gf2_rank(boundary_matrix_2(e, t))
+    chi_betti = b0 - b1 + b2
     print(f"ε={eps:.1f}: χ(simplex)={chi_simplex}, χ(Betti)={chi_betti}, "
           f"match={chi_simplex == chi_betti}")
 ```
+
+```
+ε=0.3: χ(simplex)=12, χ(Betti)=12, match=True
+ε=0.8: χ(simplex)=0, χ(Betti)=0, match=True
+ε=1.2: χ(simplex)=0, χ(Betti)=0, match=True
+ε=1.8: χ(simplex)=40, χ(Betti)=40, match=True
+```
+
+The $\beta_2$ term cannot be dropped. At $\varepsilon = 1.8$ the complex is $(\beta_0, \beta_1, \beta_2) = (1, 0, 39)$: because the construction stops at triangles, every closed shell of triangles that a tetrahedron would have filled survives as a 2-cycle. Adding the 48 tetrahedra and 12 four-simplices of the full Vietoris–Rips complex fills all but 3 of them, so 36 of the 39 "voids" are artifacts of truncating the complex at dimension 2. (The remaining $\beta_2 = 3$ is genuine: at this exact scale the full complex is a wedge of three 2-spheres, a known feature of Vietoris–Rips complexes of evenly spaced points on a circle.) This is one more reason to read topology across scales rather than at a single $\varepsilon$.
 
 ---
 
@@ -580,7 +591,7 @@ Simplicial complexes are the combinatorial substrate for nearly everything in to
 
 **Across tracks:**
 
-- **[Graph Laplacians & Spectrum](/topics/graph-laplacians):** The 1-skeleton of a simplicial complex is a graph, and its Laplacian spectrum governs spectral clustering. The boundary operator $\partial_1$ and the graph Laplacian $L = \partial_1^T \partial_1$ (over $\mathbb{R}$) are directly related — the Laplacian measures how "boundary-like" a 0-chain is, and $\ker(L) = \ker(\partial_1^T)$ counts connected components.
+- **[Graph Laplacians & Spectrum](/topics/graph-laplacians):** The 1-skeleton of a simplicial complex is a graph, and its Laplacian spectrum governs spectral clustering. The boundary operator $\partial_1$ and the graph Laplacian are directly related: with the *signed* boundary matrix over $\mathbb{R}$ (each edge column has $-1$ at its tail and $+1$ at its head, rather than the two 1s of the $\mathbb{Z}_2$ version above), $L = \partial_1 \partial_1^T = D - A$, the vertex-by-vertex matrix of degrees minus adjacencies. Since $x^T L x = \|\partial_1^T x\|^2$, the Laplacian measures how far a 0-chain is from being constant on each component, and $\dim \ker(L) = \dim \ker(\partial_1^T) = \beta_0$ counts connected components. (The other product, $\partial_1^T \partial_1$, is the edge-by-edge down-Laplacian; with the unsigned $\mathbb{Z}_2$-style matrix, $\partial_1 \partial_1^T$ would give the signless Laplacian $D + A$ instead.)
 - **[Categories & Functors](/topics/categories-functors):** Simplicial complexes form a category $\textbf{SComp}$ with simplicial maps as morphisms. Homology $H_k(-; \mathbb{F})$ is a **functor** from $\textbf{SComp}$ to the category of vector spaces — a simplicial map $f: K \to L$ induces a linear map $f_*: H_k(K) \to H_k(L)$ that respects composition. This functoriality is what makes persistent homology well-defined: the inclusion maps $K_i \hookrightarrow K_j$ in a filtration induce the maps between homology groups that the persistence algorithm tracks.
 - **[Message Passing & GNNs](/topics/message-passing):** The message-passing framework on graphs generalizes naturally to simplicial complexes. Simplicial neural networks pass messages along triangles and higher simplices — not just edges — enabling them to capture higher-order interactions that graph neural networks miss.
 

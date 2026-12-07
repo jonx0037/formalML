@@ -258,7 +258,7 @@ If two data points $x, y \in X$ satisfy $|f(x) - f(y)| < w \cdot p$ where $w$ is
 Write $V_i = [L_i, L_i + w]$ with left endpoints $L_i = a + (i-1)s - (w-s)/2$ as in Definition 2, so consecutive left endpoints are $s$ apart and $w = s + wp$ (since $w(1 - p) = s$). Without loss of generality $f(x) \leq f(y)$. Let $i$ be the largest index with $L_i \leq f(x)$; it exists because $L_1 < a \leq f(x)$. If $i < n$, then $L_{i+1} > f(x)$, so $f(x) - L_i < s$ and therefore $f(y) - L_i < s + wp = w$. If $i = n$, then $L_n + w = b + (w - s)/2 > b \geq f(y)$. Either way $f(x), f(y) \in V_i$, so $x$ and $y$ both lie in $f^{-1}(V_i)$. ∎
 </TheoremBlock>
 
-This proposition makes precise the intuition that overlap controls connectivity: larger overlap means more points appear in multiple pullback sets, creating more edges in the Mapper graph. The extreme case $p \to 1$ makes every pair of points co-occur in some pullback set, producing a complete graph (no useful structure). The case $p \to 0$ eliminates all overlap, making the pullback sets disjoint and producing a graph with no edges (no connectivity information).
+This proposition makes precise the intuition that overlap controls connectivity: larger overlap means more points appear in multiple pullback sets, creating more edges in the Mapper graph. The extreme case $p \to 1$ makes every pair of points co-occur in some pullback set. If the clustering then returns a single cluster per slice, every two nodes share points and the graph is complete. With several clusters per slice it is not complete, since clusters within one slice are disjoint, but either way the graph carries no useful structure. The case $p \to 0$ eliminates all overlap, making the pullback sets disjoint and producing a graph with no edges (no connectivity information).
 
 ### The Pullback in Action
 
@@ -445,7 +445,7 @@ The overlap fraction $p$ controls the **connectivity** of the Mapper graph:
 
 - **Low overlap** ($p$ near 0): pullback sets are nearly disjoint, so few clusters share data points. The graph has many isolated nodes and few edges — connectivity information is lost.
 - **High overlap** ($p$ near 1): pullback sets overlap heavily, so many clusters share data points. The graph is densely connected — topological structure is drowned in edges.
-- **Moderate overlap** ($p \in [0.25, 0.5]$): the typical sweet spot. Enough overlap to detect genuine connections, but not so much that the graph becomes uninformative.
+- **Moderate overlap** (roughly $0.3 \leq p < 0.5$): the typical sweet spot. Enough overlap to detect genuine connections, but not so much that the graph becomes uninformative. In the grid below, $p = 0.25$ still leaves the circle as a path whose endpoints never connect, while $p = 0.35$ and $p = 0.45$ recover the cycle. Staying strictly below $1/2$ also matters for a 1-D filter: it keeps any three intervals from meeting, so the graph's loops match the nerve's (Theorem 1 below).
 
 ### Stability Heuristic
 
@@ -462,16 +462,18 @@ A practical heuristic for parameter selection: compute Mapper graphs over a grid
 The Nerve Theorem is the mathematical engine that powers Mapper. It provides the theoretical guarantee that the Mapper graph faithfully captures the topology of the data — not just approximately, but exactly, under appropriate conditions.
 
 <TheoremBlock type="theorem" number={1} title="Mapper--Nerve Correspondence">
-If the refined cover $\mathcal{W} = \{C_{i,j}\}$ is a **good cover** (every non-empty finite intersection is contractible), then its nerve is homotopy equivalent to the union $\bigcup \mathcal{W}$:
-$$\text{Nrv}(\mathcal{W}) \simeq \bigcup_{C \in \mathcal{W}} C$$
-The Mapper graph $\mathcal{M}$ is the **1-skeleton** of this nerve. Its connected components ($H_0$) always match those of the nerve, and hence of the data. Its loops ($H_1$) match only when the nerve has no 2-simplices, that is, when no three clusters share a point. For a 1-D filter with a uniform interval cover this holds whenever the overlap satisfies $p < 1/2$, because then no three intervals meet. Above that, every filled triangle of the nerve shows up in the graph as a spurious cycle.
+The clusters $C_{i,j}$ of the refined cover $\mathcal{W}$ are finite point sets, and a finite set with more than one point is never contractible, so the Nerve Theorem is applied to a geometric stand-in. Thicken each cluster $C$ into a set $\widehat{C}$ that contains it, such as its convex hull $\operatorname{conv}(C)$. Suppose the thickened sets form a **good cover** (every non-empty finite intersection is contractible) and that a family of them has a common point exactly when the corresponding clusters share a data point. Then $\text{Nrv}(\mathcal{W})$ is also the nerve of the thickened cover, and it is homotopy equivalent to the thickened union:
+
+$$\text{Nrv}(\mathcal{W}) \simeq \bigcup_{C \in \mathcal{W}} \widehat{C}$$
+
+The Mapper graph $\mathcal{M}$ is the **1-skeleton** of this nerve. Its connected components ($H_0$) always match those of the nerve, and hence of the thickened union. Its loops ($H_1$) match only when the nerve has no 2-simplices, that is, when no three clusters share a point. For a 1-D filter with a uniform interval cover this holds whenever the overlap satisfies $p < 1/2$, because then no three intervals meet. Above that, the graph can have more independent cycles than the nerve. A cycle that bounds filled triangles in the nerve is still a cycle in the graph, so $\beta_1(\mathcal{M}) = \dim \ker \partial_1 = \beta_1(\text{Nrv}(\mathcal{W})) + \operatorname{rank} \partial_2$. There are $\operatorname{rank} \partial_2$ spurious cycles, not one per triangle: the count falls short of the number of triangles whenever triangle boundaries are dependent, as for the four faces of a hollow tetrahedron, which add only three.
 </TheoremBlock>
 
-The key question is: when is the refined cover a good cover? Recall from the [Čech Complexes & Nerve Theorem](/topics/cech-complexes) page (Definition 5) that a good cover requires every non-empty finite intersection to be contractible.
+The key question is: when is the refined cover a good cover? Recall from the [Čech Complexes & Nerve Theorem](/topics/cech-complexes) page (Definition 5) that a good cover requires every non-empty finite intersection to be contractible. Because the clusters themselves are finite, the question is really about their thickenings.
 
-In Euclidean space, convex sets form good covers automatically (intersections of convex sets are convex, hence contractible). When the clustering algorithm produces convex clusters — for example, $k$-means, whose clusters are the data points in convex Voronoi cells — the refined cover is a good cover and the Nerve Theorem applies directly. Single-linkage clustering is *not* an example: it chains points into elongated, curved clusters, such as the arcs of the circle example.
+In Euclidean space, convex sets form good covers automatically (intersections of convex sets are convex, hence contractible or empty), so the convex hulls of the clusters always satisfy the good-cover half of Theorem 1. What can fail is the other half: two hulls can overlap where their clusters share no data point, which adds simplices to the hull nerve that the Mapper nerve lacks. $k$-means is the favorable case within a slice, because its clusters lie in disjoint convex Voronoi cells, so hulls from the same slice do not overlap; hulls from different slices are not controlled by the clustering and must still be checked. Single-linkage clustering is *not* an example: it chains points into elongated, curved clusters, such as the arcs of the circle example.
 
-In practice, DBSCAN clusters are not guaranteed to be convex. However, they are typically connected and "approximately convex" in the sense that their intersections (which arise from the overlap region of adjacent intervals) are small, connected subsets. Empirical evidence strongly supports the Nerve Theorem correspondence even when the strict good cover condition is not met — topological features detected by Mapper overwhelmingly correspond to genuine features of the data.
+In practice, DBSCAN clusters are not convex, and their hulls can overlap more than their shared points suggest. However, at the clustering scale they are typically connected (their $\varepsilon$-neighborhoods are) and "approximately convex" in the sense that their intersections (which arise from the overlap region of adjacent intervals) are small, connected subsets. Empirical evidence strongly supports the Nerve Theorem correspondence even when the strict good cover condition is not met — topological features detected by Mapper overwhelmingly correspond to genuine features of the data.
 
 ### The Persistent Nerve Theorem
 
@@ -633,14 +635,14 @@ The Mapper algorithm has inspired several important variants:
 |---------|----------|-----------|
 | **Reeb Graph** | The continuous limit of Mapper as resolution $\to \infty$ | Classical (Reeb, 1946) |
 | **Multiscale Mapper** | Uses persistent homology to select optimal cover resolution | Dey, Mémoli & Wang, 2016 |
-| **Ball Mapper** | Removes the filter function; covers the data directly with balls | Dlotko, 2019 |
+| **Ball Mapper** | Removes the filter function; covers the data directly with balls | Dłotko, 2019 |
 | **Stochastic Mapper** | Randomized construction for scalability | Various, 2020s |
 
 **Reeb graphs** are the continuous analogue of Mapper: given a continuous function $f: X \to \mathbb{R}$ on a topological space, the Reeb graph is the quotient space obtained by identifying points in the same connected component of each level set $f^{-1}(t)$. Theorem 3 above states that Mapper converges to the Reeb graph in the limit of infinite data and infinitely refined covers.
 
 **Multiscale Mapper** (Dey, Mémoli & Wang, 2016) addresses the parameter selection problem by computing Mapper at multiple resolutions simultaneously and using persistent homology to identify features that persist across scales. This connects Mapper back to [Persistent Homology](/topics/persistent-homology) in a theoretically principled way.
 
-**Ball Mapper** (Dlotko, 2019) eliminates the filter function entirely. Instead of pulling back a cover of $\mathbb{R}$ through $f$, it directly covers the data $X$ with balls of a fixed radius and takes the nerve. This produces a simplicial complex (not just a graph) that captures higher-dimensional topological features, at the cost of losing the interpretability that comes from a filter function.
+**Ball Mapper** (Dłotko, 2019) eliminates the filter function entirely. Instead of pulling back a cover of $\mathbb{R}$ through $f$, it directly covers the data $X$ with balls of a fixed radius and takes the nerve. This produces a simplicial complex (not just a graph) that captures higher-dimensional topological features, at the cost of losing the interpretability that comes from a filter function.
 
 ### Connections to Other Topics
 
