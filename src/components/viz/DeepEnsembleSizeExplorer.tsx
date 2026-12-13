@@ -18,7 +18,8 @@ import {
 // Slider for M ∈ [2, 50] (commit-on-release). Plots the mixture-of-Gaussians
 // predictive density at a user-selected diagnostic test point x*. Shows the
 // per-member component densities faintly and the bold mixture density bold.
-// Verifies the §9.4 LTV identity numerically: mixture variance ≈ σ²_ale + σ²_ens.
+// Verifies the §9.4 LTV identity numerically: mixture variance = σ²_ale + ((M−1)/M)·σ²_ens,
+// where σ²_ens is the 1/(M−1) member-spread estimator from ensemblePredict.
 // Static fallback: public/images/topics/uncertainty-quantification/fig_09_mixture_density.png
 // =============================================================================
 
@@ -54,7 +55,8 @@ export default function DeepEnsembleSizeExplorer() {
     const aleSd = Math.sqrt(aleVar);
     const density = ensembleMixtureDensity(Y_GRID, muMembers, aleSd);
     const epsVar = pred.variance[0];
-    const ltvTotal = aleVar + epsVar;
+    const M = muMembers.length;
+    const ltvTotal = aleVar + (M > 1 ? (M - 1) / M : 1) * epsVar;
     return { muMembers, aleSd, density, epsVar, aleVar, ltvTotal, ensembleMean: pred.mean[0] };
   }, [payload, mCommitted, xStar]);
 

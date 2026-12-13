@@ -144,10 +144,10 @@ export default function OnlineFDRMC() {
         })}
       </div>
       <p className="mt-1 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-        All three procedures hold E[FDP] under α = 0.05 across every stream-position checkpoint — Theorem 11.2 / 11.3 verified
-        in finite samples. The E[#rej] ordering on this toy is LORD ≫ SAFFRON ≫ α-investing, reversing the publication-figure
-        SAFFRON-dominant pattern. The §11.5 prose unpacks why: the spending-schedule + candidacy-threshold combination favors
-        LORD's rejection-bonus structure on streams with bursty signals.
+        All three procedures hold E[FDP] under α = 0.05 across every stream-position checkpoint, consistent with Theorems
+        11.2 and 11.3. The E[#rej] ordering on this toy is LORD ≫ SAFFRON ≫ α-investing. The SAFFRON line is the notebook's
+        simplified variant with no rejection rewards, not the published rule; the §11.5 prose unpacks why LORD's
+        rejection-bonus structure dominates it here.
       </p>
     </div>
   );

@@ -443,9 +443,9 @@ The formally-principled answer to "what is an uninformative prior?" is Harold Je
 
 $$\pi_J(\theta) \;\propto\; \sqrt{I(\theta)}, \qquad I(\theta) = -\mathbb{E}_{\theta}\!\left[\frac{\partial^2 \log p(y\mid\theta)}{\partial \theta^2}\right].$$
 
-The Jeffreys prior is the unique prior (up to scale) that is *invariant under reparameterization* — if we transform $\theta \to \varphi = g(\theta)$, the Jeffreys prior in $\varphi$-space equals the transform of $\pi_J(\theta)$ via the Jacobian.
+The Jeffreys prior is the canonical prior that is *invariant under reparameterization* — if we transform $\theta \to \varphi = g(\theta)$, the Jeffreys prior in $\varphi$-space equals the transform of $\pi_J(\theta)$ via the Jacobian.
 
-**For the Binomial rate.** The Fisher info is $I(\theta) = n/(\theta(1-\theta))$, so $\pi_J(\theta) \propto \theta^{-1/2}(1-\theta)^{-1/2}$ — the kernel of $\mathrm{Beta}(1/2, 1/2)$. It's U-shaped, with more mass near 0 and 1 than near 0.5. Surprising, but invariant. (Full derivation: brief §3.3.)
+**For the Binomial rate.** The per-observation Fisher info is $I(\theta) = 1/(\theta(1-\theta))$ (total $n\,I(\theta)$ for $n$ observations; the constant $n$ does not change the shape), so $\pi_J(\theta) \propto \theta^{-1/2}(1-\theta)^{-1/2}$ — the kernel of $\mathrm{Beta}(1/2, 1/2)$. It's U-shaped, with more mass near 0 and 1 than near 0.5. Surprising, but invariant. (Full derivation: brief §3.3.)
 
 ### §3.4 Reference priors
 
@@ -1343,7 +1343,7 @@ $$\mathbb{E}[\theta_g \mid s_g, n_g, \omega, \kappa] = \frac{\kappa}{\kappa + n_
 | No pooling | $\to 0$ | $s_g/n_g$ | groups share no information |
 | Partial pooling | finite | weighted average | related but not identical |
 
-Partial pooling shrinks each group's MLE toward the grand mean, *more* when $n_g$ is small. Stein's paradox / Efron-Morris (1973): for $G \ge 3$, partial pooling dominates no-pooling in MSE.""")
+Partial pooling shrinks each group's MLE toward the grand mean, *more* when $n_g$ is small. Stein's paradox / Efron-Morris (1973): for $G \ge 3$ Gaussian groups, the James-Stein estimator (data-estimated shrinkage toward a fixed point) dominates no-pooling in MSE; shrinking toward the estimated grand mean needs $G \ge 4$. The dominating rule is this empirical-Bayes estimator, not partial pooling at an arbitrary fixed $\kappa$.""")
 
 
 code(r'''# §9 — HierarchicalShrinkageDemo: 8 product variants + empirical Bayes.

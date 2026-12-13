@@ -64,7 +64,7 @@ references:
     authors: "Campbell"
     year: 1986
     url: "https://www.ams.org/journals/proc/1986-098-01/S0002-9939-1986-0848890-5/"
-    note: "Refines Čencov's invariance theorem to non-finite spaces. The infinite-dimensional version used in §3.4's uniqueness claim."
+    note: "Extends Čencov's invariance characterization from the probability simplex to the positive cone of unnormalized measures on a finite set. The refinement cited in §3.4's uniqueness claim."
   - type: "book"
     title: "Statistical Decision Rules and Optimal Inference"
     authors: "Čencov"
@@ -112,7 +112,7 @@ references:
     authors: "Girolami & Calderhead"
     year: 2011
     url: "https://doi.org/10.1111/j.1467-9868.2010.00765.x"
-    note: "The defining paper for RMHMC. The Hamiltonian of §4.2, the generalized leapfrog of §5.2, the banana benchmark of §9, the LCP benchmark of §10 are all from this paper (JRSS B, with discussion)."
+    note: "The defining paper for RMHMC. The Hamiltonian of §4.2, the generalized leapfrog of §5.2, the banana benchmark of §9, the LGCP benchmark of §10 are all from this paper (JRSS B, with discussion)."
   - type: "paper"
     title: "An Adaptive Metropolis Algorithm"
     authors: "Haario, Saksman & Tamminen"
@@ -208,7 +208,7 @@ Standard Hamiltonian Monte Carlo treats parameter space as flat Euclidean territ
 
 It stops working the moment local curvature varies across the support. Three textbook examples expose the failure mode.
 
-**Neal's funnel.** Consider the hierarchical prior $\theta \mid \tau \sim \mathcal{N}(0, e^\tau)$ with $\tau \sim \mathcal{N}(0, 9)$. The marginal density on $(\tau, \theta)$ traces a horn-shaped support that's narrow at one end — small $\tau$, where $\theta$ has variance near 1 — and broad at the other, where $\theta$ has variance $e^\tau$. A constant mass matrix forces a single step size. Too small, and HMC takes years to traverse the broad end; too large, and it shoots past the narrow neck on every iteration. The funnel is the canonical failure case in Bayesian hierarchical modeling — every practitioner has been bitten by it.
+**Neal's funnel.** Consider the hierarchical prior $\theta \mid \tau \sim \mathcal{N}(0, e^\tau)$ with $\tau \sim \mathcal{N}(0, 9)$. The marginal density on $(\tau, \theta)$ traces a horn-shaped support that's narrow at one end — small $\tau$, where $\theta$'s variance $e^\tau$ is near 0 — and broad at the other, large $\tau$, where $e^\tau$ is large. A constant mass matrix forces a single step size. Too small, and HMC takes years to traverse the broad end; too large, and it shoots past the narrow neck on every iteration. The funnel is the canonical failure case in Bayesian hierarchical modeling — every practitioner has been bitten by it.
 
 **The banana.** Take a bivariate Gaussian on $(\theta_1, \theta_2)$ and apply the warp $\theta_2 \mapsto \theta_2 + b(\theta_1^2 - a^2)$. The result is the *banana distribution* of Haario, Saksman, and Tamminen (2001) — a curved ridge whose orientation rotates as we move along it. The Fisher information here varies smoothly with position: where the ridge is steep, $G(\theta)$ has a strong off-diagonal; where it's shallow, $G$ is nearly diagonal. Standard HMC with constant $M$ can't reflect that local rotation, so trajectories either spiral away from the ridge (large $\epsilon$) or crawl along it (small $\epsilon$).
 
@@ -262,7 +262,7 @@ The contribution that survives most cleanly into modern practice is the *framewo
 
 ### 1.5 Roadmap
 
-The plan from here. §2 is a notation refresher for HMC — anyone who has read formalstatistics §26 can skim it. §3 rebuilds the Riemannian-geometry vocabulary we'll need, anchored in the Fisher metric. §4 writes down the Riemannian Hamiltonian and Hamilton's equations on the manifold; this is where the new log-determinant term gets interpreted. §5 is the core integrator construction: why the explicit leapfrog fails, what the implicit splitting looks like, and how to actually solve the fixed-point system in code. §6 collects the three load-bearing proofs — volume preservation, reversibility, detailed balance. §7 discusses tuning. §8 is the cost analysis. §§9–10 are worked examples: the banana, then a downsized log-Gaussian Cox process. §11 is the implementation patterns the project enforces — buffer hoisting, SPD-stable solves, multi-chain diagnostics. §12 zooms out to natural gradient, position-dependent SDEs, and the active research frontier.
+The plan from here. §2 is a notation refresher for HMC — anyone who has read formalstatistics §26 can skim it. §3 rebuilds the Riemannian-geometry vocabulary we'll need, anchored in the Fisher metric. §4 writes down the Riemannian Hamiltonian and Hamilton's equations on the manifold; this is where the new log-determinant term gets interpreted. §5 is the core integrator construction: why the explicit leapfrog fails, what the implicit splitting looks like, and how to actually solve the fixed-point system in code. §6 collects the three load-bearing proofs — volume preservation, reversibility, detailed balance. §7 discusses tuning. §8 is the cost analysis. §§9–10 are worked examples: the banana, then a downsized log-Gaussian Cox process (LGCP). §11 is the implementation patterns the project enforces — buffer hoisting, SPD-stable solves, multi-chain diagnostics. §12 zooms out to natural gradient, position-dependent SDEs, and the active research frontier.
 
 The notebook tracks the brief section-for-section. Every section that carries new math has both expository markdown and validating code; §§9–10 are entirely empirical.
 
@@ -311,13 +311,13 @@ $$
 
 The integrator is *explicit* — each line is a closed-form update — because $\nabla U$ depends only on $\theta$ and $M^{-1}p$ depends only on $p$. This is the defining structural property that breaks in §5: the Riemannian Hamiltonian's kinetic term $\tfrac{1}{2} p^\top G(\theta)^{-1} p$ depends on $\theta$, so the position update becomes $\theta^{n+1} = \theta^n + \epsilon G(\theta^?)^{-1} p^{n+\tfrac{1}{2}}$, and we have to decide which $\theta$ to evaluate $G$ at — which is where implicitness enters.
 
-Why the leapfrog works. Each of the three sub-steps is a *shear* in $(\theta, p)$ space: the momentum half-steps move $p$ at fixed $\theta$, and the position step moves $\theta$ at fixed $p$. Shears preserve the symplectic 2-form trivially, and the composition of symplectic maps is symplectic, so the full leapfrog map $\Phi_\epsilon: (\theta^n, p^n) \mapsto (\theta^{n+1}, p^{n+1})$ is symplectic — and therefore volume-preserving. The same symmetry of the three sub-steps about the central position update gives reversibility: $\Phi_\epsilon \circ \mathcal{N} \circ \Phi_\epsilon = \mathcal{N}$.
+Why the leapfrog works. Each of the three sub-steps is a *shear* in $(\theta, p)$ space: the momentum half-steps move $p$ at fixed $\theta$, and the position step moves $\theta$ at fixed $p$. Shears preserve the symplectic 2-form (each is the exact time-$\epsilon$ flow of the Hamiltonian $U(\theta)$ or $K(p)$ alone), and the composition of symplectic maps is symplectic, so the full leapfrog map $\Phi_\epsilon: (\theta^n, p^n) \mapsto (\theta^{n+1}, p^{n+1})$ is symplectic — and therefore volume-preserving. The same symmetry of the three sub-steps about the central position update gives reversibility: $\Phi_\epsilon \circ \mathcal{N} \circ \Phi_\epsilon = \mathcal{N}$.
 
 What the leapfrog does *not* preserve is $H$ exactly. It has $O(\epsilon^3)$ local error and $O(\epsilon^2)$ global error over a fixed integration time $T = L\epsilon$. But because the integrator is symplectic, the energy error oscillates around zero with bounded amplitude rather than drifting secularly — a result from backward error analysis (Hairer, Lubich, and Wanner 2006, ch. IX) that makes long-trajectory simulation feasible at moderate $\epsilon$. The Metropolis correction at the end of each trajectory restores exactness despite the residual integrator error, with acceptance probability $\alpha = \min\bigl(1, \exp(H(\theta^n, p^n) - H(\theta^{n+L}, p^{n+L}))\bigr)$.
 
 ### 2.3 Where the constant mass matrix becomes a ceiling
 
-The mass matrix $M$ acts as a metric on momentum space. Reading $K(p) = \tfrac{1}{2} p^\top M^{-1} p$ geometrically: large $M$ in a direction means small kinetic energy contribution from large momentum in that direction, so trajectories cover ground faster there. The optimal choice for a Gaussian target $\mathcal{N}(\mu, \Sigma)$ is $M = \Sigma^{-1}$, which makes the level sets of $H$ spherical and decorrelates the leapfrog dynamics. Hoffman and Gelman's NUTS (2014) and Stan's adaptive HMC both estimate $M$ during warmup, typically as a diagonal or full-rank empirical-covariance preconditioner.
+The mass matrix $M$ acts as a metric on momentum space. Reading $K(p) = \tfrac{1}{2} p^\top M^{-1} p$ geometrically: large $M$ in a direction means momentum $p \sim \mathcal{N}(0, M)$ is large there but the velocity $\dot\theta = M^{-1} p$, with covariance $M^{-1}$, is small, so trajectories take shorter steps in that direction. The optimal choice for a Gaussian target $\mathcal{N}(\mu, \Sigma)$ is $M = \Sigma^{-1}$, which makes the level sets of $H$ spherical and decorrelates the leapfrog dynamics. Hoffman and Gelman's NUTS (2014) and Stan's adaptive HMC both estimate $M$ during warmup, typically as a diagonal or full-rank empirical-covariance preconditioner.
 
 The estimate is *global*. It captures the average curvature of the target over the warmup chain. When the target's actual local curvature varies smoothly with position — when the Fisher information matrix $G(\theta) = -\mathbb{E}_{y \mid \theta}[\nabla^2_\theta \log p(y \mid \theta)]$ depends on $\theta$ — no single constant $M$ can match all of it. Pick $M$ to suit the loose part of the support and the tight part rejects every proposal; pick $M$ to suit the tight part and the loose part mixes at glacial speed.
 
@@ -450,7 +450,7 @@ Standard HMC's mass matrix was a single constant. The promotion to a position-de
 
 In standard HMC, the mass matrix $M \in \mathbb{R}^{d \times d}$ is a fixed SPD matrix — typically the identity, or a covariance estimate from warmup. Read through the §3.2 lens, $M$ functions as a metric on momentum space: it tells us how to convert a cotangent vector (momentum) into a tangent vector (velocity) via $\dot\theta = M^{-1} p$, and how to assign a squared norm to momentum via $K(p) = \tfrac{1}{2} p^\top M^{-1} p$.
 
-RMHMC's move is to let this metric depend on position. We set $M(\theta) = G(\theta)$, where $G$ is the Fisher information matrix at $\theta$ (canonically; see §3 for the *why-Fisher* argument). The momentum's conditional distribution becomes $p \mid \theta \sim \mathcal{N}(0, G(\theta))$ — a Gaussian whose covariance changes with where we are on the manifold. In coordinates where the manifold has high local curvature (large eigenvalues of $G$), momentum is sampled with large variance, so trajectories explore vigorously in that region; where curvature is low, momentum is small and trajectories crawl. This is the inverse of what standard HMC does with a constant $M$ — there, momentum scale is fixed, and pathological geometry punishes the trajectory.
+RMHMC's move is to let this metric depend on position. We set $M(\theta) = G(\theta)$, where $G$ is the Fisher information matrix at $\theta$ (canonically; see §3 for the *why-Fisher* argument). The momentum's conditional distribution becomes $p \mid \theta \sim \mathcal{N}(0, G(\theta))$ — a Gaussian whose covariance changes with where we are on the manifold. In coordinates where the manifold has high local curvature (large eigenvalues of $G$), momentum is sampled with large variance, but the velocity $\dot\theta = G(\theta)^{-1} p$ has covariance $G(\theta)^{-1}$, so trajectories take short, careful steps in those directions; where curvature is low, $G(\theta)^{-1}$ is large and trajectories cover ground quickly. This is the §1.2 picture: the metric shrinks the local step where the geometry is steep and opens it up where the geometry is loose. Standard HMC with a constant $M$ has no such adaptation — its velocity scale is fixed everywhere, and pathological geometry punishes the trajectory.
 
 Two consequences are immediate and matter for everything that follows. The kinetic energy gains $\theta$-dependence: $K(\theta, p) = \tfrac{1}{2} p^\top G(\theta)^{-1} p$. And because the momentum density $\mathcal{N}(0, G(\theta))$ has a $\theta$-dependent normalizing constant, the joint density we're sampling from will need an explicit log-determinant correction to remain consistent with the target. We work that out next.
 
@@ -515,7 +515,7 @@ $$
 
 Three forces are visible. The first is the gradient of the potential — the same as standard HMC. The second is a *Coriolis-like force*: it is quadratic in momentum, depends on the derivative of the metric, and vanishes when the metric is constant. The third is the gradient of the volume potential, $-\partial_k V$.
 
-The Coriolis term is what connects the dynamics to geodesic flow on the manifold. Substituting $\dot\theta = G^{-1} p$ into the quadratic-in-$p$ term, it becomes $\tfrac{1}{2}\, \dot\theta^\top (\partial_k G(\theta))\, \dot\theta$, which after some index gymnastics combines with $\partial_k$ of the kinetic energy to produce exactly the Christoffel-symbol contraction of §3.3. Concretely: when $U \equiv 0$ and $V \equiv 0$, the Hamiltonian flow reduces to
+The Coriolis term is what connects the dynamics to geodesic flow on the manifold. Substituting $\dot\theta = G^{-1} p$ into the quadratic-in-$p$ term, it becomes $\tfrac{1}{2}\, \dot\theta^\top (\partial_k G(\theta))\, \dot\theta$, which after some index gymnastics combines with the metric-derivative term $(\partial_i G_{kj})\, \dot\theta^{\,i}\, \dot\theta^{\,j}$ that appears when we differentiate $p_k = G_{kj}(\theta)\, \dot\theta^{\,j}$ in time, producing exactly the Christoffel-symbol contraction of §3.3. Concretely: when $U \equiv 0$ and $V \equiv 0$, the Hamiltonian flow reduces to
 
 $$
 \ddot\theta^{\,k} \;+\; \Gamma^k_{ij}(\theta)\, \dot\theta^{\,i}\, \dot\theta^{\,j} \;=\; 0,
@@ -543,9 +543,9 @@ Continuous-time RMHMC preserves the canonical measure exactly. The discrete vers
 
 Recall the standard leapfrog of §2. It comes from the splitting $H(\theta, p) = U(\theta) + K(p)$ — potential energy depends only on $\theta$, kinetic energy depends only on $p$. The integrator alternates *shears*: a half-step of $p$ at fixed $\theta$ (using $\partial U/\partial \theta$), a full step of $\theta$ at fixed $p$ (using $\partial K/\partial p$), and another half-step of $p$. Each substep is a symplectic shear because it updates only one of the two variables, and the composition of symplectic maps is symplectic. The proof in §2 was almost trivial.
 
-For the Riemannian Hamiltonian $H(\theta, p) = U(\theta) + V(\theta) + \tfrac{1}{2} p^\top G(\theta)^{-1} p$, the kinetic energy $K(\theta, p)$ depends on *both* variables — the metric $G$ depends on position. The standard shear-based splitting no longer applies. If we try to write the same three-step structure naively — "half-step in $p$ using $\nabla U$, full step in $\theta$ using $G^{-1} p$, another half-step in $p$" — three things go wrong. First, the half-step in $p$ would miss the contribution $\partial K/\partial \theta$ to $\dot p$, so it's not the right gradient. Second, even if we included $\partial K/\partial \theta$, the substep is no longer a shear: it updates $p$ at fixed $\theta$ but with a gradient that *depends on the same $p$ we're updating*. Third, the resulting map is not symplectic — energy drifts secularly with $n$, and after a few hundred leapfrog steps the chain is sampling from the wrong distribution.
+For the Riemannian Hamiltonian $H(\theta, p) = U(\theta) + V(\theta) + \tfrac{1}{2} p^\top G(\theta)^{-1} p$, the kinetic energy $K(\theta, p)$ depends on *both* variables — the metric $G$ depends on position. The standard shear-based splitting no longer applies. If we try to write the same three-step structure naively — "half-step in $p$ using $\nabla U$, full step in $\theta$ using $G^{-1} p$, another half-step in $p$" — three things go wrong. First, the half-step in $p$ would miss the contribution $\partial K/\partial \theta$ to $\dot p$, so it's not the right gradient. Second, even if we included $\partial K/\partial \theta$, the substep is no longer a shear: it updates $p$ at fixed $\theta$ but with a gradient that *depends on the same $p$ we're updating*. Third, the resulting map is not symplectic, or even volume-preserving — the energy error is no longer held to a bounded oscillation, and the Metropolis correction, which assumes a volume-preserving proposal, no longer targets the right distribution.
 
-The pathology is reproducible and visible. The naive explicit Riemannian leapfrog applied to the banana shows $|H(\theta_n, p_n) - H_0|$ growing roughly linearly with $n$, never returning to baseline — the hallmark of a non-symplectic integrator. The generalized leapfrog, by contrast, keeps the energy error bounded just as the standard leapfrog did in §2.
+The pathology is reproducible and visible. The naive explicit Riemannian leapfrog applied to the banana at $\epsilon = 0.10$ does not drift gently: $|H(\theta_n, p_n) - H_0|$ grows explosively, past $10^{19}$ by $n = 20$, and within a few more steps the iterates overflow and the metric can no longer be factorized. Keeping the $\partial K/\partial \theta$ force but evaluating it explicitly removes the blow-up without restoring the right behavior: the energy error climbs to about $2.2$ and stays there instead of oscillating around zero. The generalized leapfrog, by contrast, keeps the energy error bounded (below $0.1$ over 300 steps) just as the standard leapfrog did in §2.
 
 ### 5.2 The Leimkuhler–Reich splitting
 
@@ -561,7 +561,7 @@ $$
 
 Two of the three lines are implicit. The first defines $p^{n+1/2}$ via an equation whose right-hand side depends on $p^{n+1/2}$ — the gradient $\nabla_\theta H$ contains the kinetic-energy gradient $\nabla_\theta K(\theta, p)$, which is quadratic in the momentum we're trying to compute. The second defines $\theta^{n+1}$ via an equation whose right-hand side contains $\nabla_p H(\theta^{n+1}, p^{n+1/2}) = G(\theta^{n+1})^{-1} p^{n+1/2}$ — the new position appears inside the metric. Only the third step is explicit, because by then both $\theta^{n+1}$ and $p^{n+1/2}$ are known.
 
-The symmetric structure is what makes this work. The map $(\theta^n, p^n) \mapsto (\theta^{n+1}, p^{n+1})$ defined by the three lines above is the composition of two pieces: a half-Hamiltonian-flow under a frozen-metric Hamiltonian and a half-Hamiltonian-flow under the full position-dependent one. Each is a true Hamiltonian flow, hence symplectic; the composition is symplectic. We prove this carefully in §6.
+The symmetric structure is what makes this work. The map $(\theta^n, p^n) \mapsto (\theta^{n+1}, p^{n+1})$ defined by the three lines above is the composition of two half-steps of size $\epsilon/2$: a symplectic Euler step (implicit in $p$, explicit in $\theta$) followed by its adjoint (implicit in $\theta$, explicit in $p$). Neither half-step is an exact Hamiltonian flow, but each is a symplectic map, and the composition of symplectic maps is symplectic (Hairer, Lubich, and Wanner 2006, ch. VI; Leimkuhler and Reich 2004, ch. 4). §6.1 proves the consequence the Metropolis correction needs, a unit Jacobian determinant, by direct calculation, and cites Leimkuhler and Reich for symplecticity itself.
 
 ### 5.3 The two implicit momentum half-steps
 
@@ -619,9 +619,9 @@ $$
 \theta^{(k+1)} \;=\; c \;+\; \tfrac{\epsilon}{2}\, G(\theta^{(k)})^{-1} p^{n+\tfrac{1}{2}}
 $$
 
-until convergence. *Each iteration computes a fresh Cholesky of $G(\theta^{(k)})$*. This is where the per-step cost can balloon — if convergence takes 10 iterations, that's 10 Choleskys for this single step. Typical $\epsilon$ regimes get away with 3–5 iterations; outside that regime, the integrator is signaling that $\epsilon$ is too large.
+until convergence. *Each iteration computes a fresh Cholesky of $G(\theta^{(k)})$*. This is where the per-step cost can balloon — if convergence takes 10 iterations, that's 10 Choleskys for this single step. In the §5 banana run at $\epsilon = 0.10$ the position step took a median of 7 iterations and never more than 9; counts that climb toward the cap are the integrator signaling that $\epsilon$ is too large.
 
-A *semi-explicit* simplification is available when the metric has structure. If $G(\theta)$ is block-diagonal in the parameter space and one block depends only on a parameter subgroup that this step's $p^{n+1/2}$ projects onto trivially, the position update for that subgroup is closed-form. For the log-Gaussian Cox process in §10, the GMRF-prior block of $G$ is constant, and only the likelihood-Fisher block requires iteration.
+A *semi-explicit* simplification is available when the metric has structure. If $G(\theta)$ is block-diagonal in the parameter space and one block depends only on a parameter subgroup that this step's $p^{n+1/2}$ projects onto directly, the position update for that subgroup is closed-form. The log-Gaussian Cox process of §10 does not have this structure: its metric $G(\boldsymbol{x}) = D(\boldsymbol{x}) + \Lambda$ adds a dense, constant prior precision to a position-dependent diagonal, so $G(\boldsymbol{x})^{-1}$ is dense, every coordinate's update depends on the whole of $\boldsymbol{x}$, and the full position update requires iteration.
 
 ### 5.5 Fixed-point iteration in practice
 
@@ -637,7 +637,7 @@ Three implementation concerns turn out to matter.
 
 <Figure
   src="/images/topics/riemann-manifold-hmc/05_generalized_leapfrog_energy_drift.png"
-  alt="Two-panel figure comparing RK4 reference, generalized leapfrog, and naive explicit Riemannian leapfrog on the banana. Naive drifts secularly; GL oscillates with bounded amplitude; RK4 stays flat."
+  alt="Two-panel figure comparing RK4 reference, generalized leapfrog, and naive explicit Riemannian leapfrog on the banana. Naive blows up within about 20 steps; GL oscillates with bounded amplitude; RK4 stays flat."
   caption="Figure 5 (static fallback). Energy drift comparison on the banana at ε = 0.1, L = 300. The generalized leapfrog's bounded oscillation is the symplecticity claim made empirical."
 />
 
@@ -759,7 +759,7 @@ The RMHMC kernel $K$ satisfies detailed balance with respect to $\pi(\theta, p) 
 <TheoremBlock type="proof">
 Detailed balance for a kernel with a deterministic proposal $\Psi$ and Metropolis acceptance reduces to checking $\pi(x)\, \alpha(x) = \pi\bigl(\Psi(x)\bigr) \cdot |\det J_\Psi(x)| \cdot \alpha\bigl(\Psi(x)\bigr)$, where the Jacobian factor accounts for the change-of-variables under the proposal. By §6.1, $|\det J_\Psi(x)| = 1$.
 
-Let $y = \Psi(x)$. Then $\Psi(y) = x$ by the involution property. The acceptance probabilities are $\alpha(x) = \min\bigl(1,\, e^{H(x) - H(y)}\bigr)$ and $\alpha(y) = \min\bigl(1,\, e^{H(y) - H(x)}\bigr)$. WLOG, $H(x) \le H(y)$; then $\alpha(x) = e^{H(x) - H(y)} < 1$ and $\alpha(y) = 1$. Check:
+Let $y = \Psi(x)$. Then $\Psi(y) = x$ by the involution property. The acceptance probabilities are $\alpha(x) = \min\bigl(1,\, e^{H(x) - H(y)}\bigr)$ and $\alpha(y) = \min\bigl(1,\, e^{H(y) - H(x)}\bigr)$. WLOG, $H(x) \le H(y)$; then $\alpha(x) = e^{H(x) - H(y)} \le 1$ and $\alpha(y) = 1$. Check:
 
 $$
 \pi(x)\, \alpha(x) = e^{-H(x)} \cdot e^{H(x) - H(y)} = e^{-H(y)} = e^{-H(y)} \cdot 1 = \pi(y)\, \alpha(y).
@@ -769,7 +769,7 @@ By symmetry the other case ($H(x) \ge H(y)$) gives the same conclusion. So $\pi(
 </TheoremBlock>
 
 <TheoremBlock type="remark">
-The proof uses three structural facts about $\Psi$: it's volume-preserving ($\det J_\Psi = 1$), it's an involution ($\Psi \circ \Psi = \mathrm{id}$), and the acceptance ratio is the symmetric $\min(1, \pi(y)/\pi(x))$. All three properties came from §6.1 and §6.2 — the generalized leapfrog's structural design. Drop any one and the calculation fails.
+The proof uses three structural facts about $\Psi$: it's volume-preserving ($\det J_\Psi = 1$), it's an involution ($\Psi \circ \Psi = \mathrm{id}$), and the acceptance ratio is the symmetric $\min(1, \pi(y)/\pi(x))$. The first two came from §6.1 and §6.2 — the generalized leapfrog's structural design; the third is the Metropolis choice of acceptance rule. Drop any one and the calculation fails.
 </TheoremBlock>
 
 ### 6.4 The Jacobian-determinant collapse
@@ -786,7 +786,7 @@ $$
 The middle term is exactly $\log\sqrt{\det G(\theta')/\det G(\theta)}$ — the log-ratio of the metric volumes at the two states. In exponentiating to get the acceptance probability,
 
 $$
-\alpha \;=\; \min\!\Bigl(1,\, e^{H(\theta, p) - H(\theta', p')}\Bigr) \;=\; \min\!\biggl(1,\, e^{U(\theta) - U(\theta')} \cdot \sqrt{\tfrac{\det G(\theta)}{\det G(\theta')}} \cdot e^{K(\theta, p) - K(\theta', p)}\biggr),
+\alpha \;=\; \min\!\Bigl(1,\, e^{H(\theta, p) - H(\theta', p')}\Bigr) \;=\; \min\!\biggl(1,\, e^{U(\theta) - U(\theta')} \cdot \sqrt{\tfrac{\det G(\theta)}{\det G(\theta')}} \cdot e^{K(\theta, p) - K(\theta', p')}\biggr),
 $$
 
 the metric-volume factor multiplies the potential-energy and kinetic-energy ratios in exactly the way a change-of-measure factor would. The point is that we don't compute it separately — packaging $V(\theta)$ into $H$ from §4.2 means a single energy difference automatically carries the metric-Jacobian correction. *That is what the volume term does.*
@@ -801,7 +801,7 @@ The RMHMC algorithm at each iteration:
 
 Step (i) is exact and leaves $\pi(\theta, p)$ invariant by construction. Step (ii)–(iii) leaves $\pi(\theta, p)$ invariant by detailed balance. Composing the two steps gives a kernel that's $\pi(\theta, p)$-invariant. Marginalizing $p$ recovers $\pi(\theta)$.
 
-The chain's irreducibility, aperiodicity, and geometric-ergodicity properties are inherited from standard HMC under regularity conditions on the metric (Livingstone, Betancourt, Byrne, and Girolami 2019); §7 addresses what those conditions look like in practice.
+Invariance is not the whole story: the chain's irreducibility, aperiodicity, and geometric ergodicity do not follow from it. Livingstone, Betancourt, Byrne, and Girolami (2019) give sufficient conditions for standard HMC; how far they extend to a position-dependent metric is only partly understood, and §7.3 surveys that more fragmentary picture.
 
 <Figure
   src="/images/topics/riemann-manifold-hmc/06_leapfrog_reversibility.png"
@@ -833,7 +833,7 @@ $$
 
 In regions where the metric has large gradient — where the manifold's local curvature is changing fast — the implicit solver demands smaller $\epsilon$. In flat regions, larger $\epsilon$ is fine. A constant $\epsilon$ that works in the flat region may fail to converge in the steep region.
 
-The practical consequence: monitor FP iteration counts during sampling. If counts stay below a target — say, 5 — across the chain, $\epsilon$ is comfortably below the position-dependent constraint everywhere the chain visits. If counts spike at certain positions, $\epsilon$ is too large for the local geometry. NUTS adaptive warmup uses divergent transitions as the binary signal; RMHMC practice should additionally use the iteration count as a *continuous* signal during warmup.
+The practical consequence: monitor FP iteration counts during sampling. If counts stay below a target — say, 10 — across the chain, $\epsilon$ is comfortably below the position-dependent constraint everywhere the chain visits. If counts spike at certain positions, $\epsilon$ is too large for the local geometry. NUTS adaptive warmup uses divergent transitions as the binary signal; RMHMC practice should additionally use the iteration count as a *continuous* signal during warmup.
 
 <FixedPointIterHeatmap client:visible />
 
@@ -849,9 +849,9 @@ $$
 \bigl\langle \theta^L - \theta^0,\, G(\theta^L)^{-1} p^L \bigr\rangle \;<\; 0,
 $$
 
-which translates to: "the current velocity vector $\dot\theta^L = G(\theta^L)^{-1} p^L$ points in a direction misaligned with the displacement." Betancourt (2013) develops this and variants into a Riemannian NUTS. Implementations are available in Stan and a handful of research-grade libraries.
+which translates to: "the current velocity vector $\dot\theta^L = G(\theta^L)^{-1} p^L$ points in a direction misaligned with the displacement." Betancourt (2013) develops this and variants into a Riemannian NUTS. Implementations exist in experimental Stan development code and a handful of research-grade libraries; released Stan exposes only Euclidean (unit, diagonal, dense) metrics.
 
-For this topic's worked examples in §§9–10, we use a *fixed* $L$ chosen by short pilot runs — usually $L = 25$ on the banana and $L \approx 50$ on the LCP. Fixed $L$ keeps the head-to-head comparisons with standard HMC clean.
+For this topic's worked examples in §§9–10, we use a *fixed* $L$ chosen by short pilot runs — $L = 25$ on both the banana and the LGCP. Fixed $L$ keeps the head-to-head comparisons with standard HMC clean.
 
 A sometimes-useful rule of thumb: on smooth, log-concave targets the optimal $L$ scales roughly as the square root of the condition number of $G$, evaluated at typical samples.
 
@@ -863,7 +863,7 @@ Standard HMC's geometric ergodicity is well-understood. Durmus, Moulines, and Sa
 
 For RMHMC the picture is more fragmentary. The main obstacle to direct theory: the metric tensor $G(\theta)$ can blow up or degenerate in regions where the Fisher information loses regularity. When $G(\theta) \to \infty$ or $G(\theta)^{-1} \to \infty$ as $\|\theta\| \to \infty$, the standard drift-condition machinery breaks down. Partial results exist: for elliptically symmetric distributions, geometric ergodicity follows; for the banana, geometric ergodicity is plausible but not (to the author's knowledge) explicitly proven in the literature; for log-concave targets with bounded metric eigenvalues, geometric ergodicity should follow from existing HMC results (Livingstone, Betancourt, Byrne, and Girolami 2019).
 
-The working position for practitioners. On smooth targets with metrics that stay well-conditioned across the support, RMHMC behaves like geometrically ergodic HMC and the usual asymptotic theory applies. On targets where the metric becomes singular — Neal's funnel as $\tau \to -\infty$, the LCP at very low intensity — the chain's mixing is harder to characterize and divergence rates become diagnostically important. In all cases, multi-chain $\hat R$ and ESS diagnostics (developed in §11) should be the first-line check on whether the chain is doing what we hope.
+The working position for practitioners. On smooth targets with metrics that stay well-conditioned across the support, RMHMC behaves like geometrically ergodic HMC and the usual asymptotic theory applies. On targets where the metric becomes singular — Neal's funnel as $\tau \to -\infty$, the LGCP at very low intensity — the chain's mixing is harder to characterize and divergence rates become diagnostically important. In all cases, multi-chain $\hat R$ and ESS diagnostics (developed in §11) should be the first-line check on whether the chain is doing what we hope.
 
 What's *open*. Sharp conditions for geometric ergodicity of RMHMC on hierarchical models with hyperparameter degeneracies; quantitative mixing-rate bounds dependent on the metric's curvature; the relationship between metric choice and ergodicity. These are active research areas in the computational-statistics literature.
 
@@ -883,7 +883,7 @@ RMHMC buys mixing efficiency on pathological targets at the price of per-step co
 
 Look at one generalized-leapfrog step. The implicit momentum half-step needs $G(\theta^n)^{-1} p^*$ at every iteration of its fixed-point solver. Compute $G(\theta^n)^{-1}$ once via a single Cholesky factorization of $G(\theta^n)$, reuse for every iteration: cost is $O(d^3/3)$ FLOPs for the factorization plus $O(d^2)$ per back-substitution. The implicit position step is harder. Each iteration evaluates $G(\theta^{(k)})^{-1} p^{n+1/2}$ at a *different* $\theta^{(k)}$, so a *fresh Cholesky* of $G(\theta^{(k)})$ is needed at every iteration. Cost: $O(I_\theta \cdot d^3/3)$. Total per leapfrog step: roughly $(1 + I_\theta)$ Choleskys, where $I_\theta$ is the position-step FP iteration count.
 
-In dimension $d$, this asymptote is what governs scaling. For the banana at $d = 2$, Cholesky is a six-FLOP operation and the per-step cost is dominated by Python/JS overhead. For the downsized LCP at $d \approx 25$, Cholesky is on the order of 5000 FLOPs and is becoming material against the rest of the step. At $d = 64$ or larger, Cholesky is the wall.
+In dimension $d$, this asymptote is what governs scaling. For the banana at $d = 2$, Cholesky is a six-FLOP operation and the per-step cost is dominated by Python/JS overhead. For the downsized LGCP at $d \approx 25$, Cholesky is on the order of 5000 FLOPs and is becoming material against the rest of the step. At $d = 64$ or larger, Cholesky is the wall.
 
 ### 8.2 Fixed-point convergence rate
 
@@ -899,11 +899,11 @@ The operational consequence: the FP iteration cost is *concentrated* in the regi
 
 ### 8.3 Memory layout and the half-triangle trick
 
-The Fisher metric $G(\theta)$ is symmetric by construction. Materializing it elementwise as a full $d \times d$ matrix uses $d^2$ floats; storing only the lower-triangular half uses $d(d+1)/2$, a near-2× saving in memory. At low $d$ this is irrelevant — the banana's $2 \times 2$ metric occupies 32 bytes either way. At moderate $d$, the saving compounds: a $d = 100$ metric is 80 KB as a full matrix vs 40 KB as a half-triangle, and that's *per state in the chain*.
+The Fisher metric $G(\theta)$ is symmetric by construction. Materializing it elementwise as a full $d \times d$ matrix uses $d^2$ floats; storing only the lower-triangular half uses $d(d+1)/2$, a near-2× saving in memory. At low $d$ this is irrelevant — the banana's $2 \times 2$ metric occupies 32 bytes as a full matrix and 24 as a half-triangle. At moderate $d$, the saving compounds: a $d = 100$ metric is 80 KB as a full matrix vs 40 KB as a half-triangle, and that's *per state in the chain*.
 
-The Cholesky algorithm in SciPy (and LAPACK underneath) already operates on a triangular layout internally — `scipy.linalg.cho_factor(G, lower=True)` returns the lower-triangular factor in-place over the lower half of $G$. So the *factorization* itself doesn't gain from half-triangle materialization unless we're hand-rolling. Where the half-triangle trick *does* matter is when $G$ is computed elementwise from a closed-form expression: skip the upper triangle and mirror. For the LCP's likelihood-Fisher block (§10), this saves roughly half the metric-evaluation cost.
+The Cholesky algorithm in SciPy (and LAPACK underneath) already operates on a triangular layout internally — `scipy.linalg.cho_factor(G, lower=True)` returns the lower-triangular factor in-place over the lower half of $G$. So the *factorization* itself doesn't gain from half-triangle materialization unless we're hand-rolling. Where the half-triangle trick *does* matter is when $G$ is computed elementwise from a closed-form expression: skip the upper triangle and mirror. That saving needs dense entries that change with $\theta$. The LGCP of §10 has little to gain: its position-dependent part is diagonal, so there is no upper triangle to skip, and its dense part $\Lambda$ is constant.
 
-A complementary structural exploit: when $G$ is block-diagonal, the Cholesky factors as a product of per-block factorizations and the per-step cost drops by the cube of the block-size ratio. The LCP example has this structure: a likelihood-Fisher block on the intensity field and a constant GMRF-prior block. We exploit it in §10.
+A complementary structural exploit: when $G$ is block-diagonal, the Cholesky factors block by block, and the per-step cost drops from $O(d^3)$ to the sum of the per-block cubes. The LGCP of §10 does not have this structure — its metric is a sum $D(\boldsymbol{x}) + \Lambda$ of a diagonal likelihood part and a dense squared-exponential prior precision, so its Cholesky stays dense (§10.4). Block-diagonal metrics arise instead in hierarchical models with independent groups (§12.4).
 
 ### 8.4 The cost-vs-mixing trade
 
@@ -977,7 +977,7 @@ We run two samplers on the banana, each with 4 chains of 2000 post-warmup sample
 
 Three observations.
 
-First, *both samplers target the same distribution*: the empirical means match the analytical $(0, 0)$ to within Monte Carlo error, and the empirical $\mathrm{Var}[\theta_2]$ matches the analytical $3$ to within Monte Carlo error.
+First, *both samplers target the same distribution*: the empirical means match the analytical $(0, 0)$ to within Monte Carlo error, and the empirical $\mathrm{Var}[\theta_2]$ matches the analytical $3$ to within Monte Carlo error. This moment check covers HMC and RMHMC only. The NUTS panel in the static PNG is a visual comparison; its PyMC run reported 191 divergent transitions and a minimum bulk ESS of 424, so we do not use it for the check.
 
 Second, *ESS-per-sample is where RMHMC pulls ahead*. Standard HMC's bulk ESS sits at a fraction of the chain length because consecutive samples are heavily correlated: the trajectory length is too short to traverse a full autocorrelation length in the loose direction. RMHMC's bulk ESS is much closer to the chain length — samples are nearly independent.
 
@@ -1009,7 +1009,7 @@ The RMHMC trajectory follows the ridge. At each leapfrog step, the metric $G(\th
 
 ## §10. Worked example: log-Gaussian Cox process
 
-The banana example of §9 is the visualizable case. The log-Gaussian Cox process is the historically-motivating case — Girolami and Calderhead's 2011 paper used an LCP on a $64 \times 64$ grid ($d = 4096$) as their main empirical demonstration, and the LCP has been the canonical "real" RMHMC application ever since. We run a downsized $d = 25$ version that fits the browser-runtime budget while exercising the integrator's structural features the banana doesn't: a non-trivial volume term $V(\theta)$, a Fisher metric with additive prior–plus–likelihood structure, and a dimension where Cholesky cost starts to matter relative to gradient evaluation.
+The banana example of §9 is the visualizable case. The log-Gaussian Cox process is the historically-motivating case — Girolami and Calderhead's 2011 paper used an LGCP on a $64 \times 64$ grid ($d = 4096$) as their main empirical demonstration, and the LGCP has been the canonical "real" RMHMC application ever since. We run a downsized $d = 25$ version that fits the browser-runtime budget while exercising the integrator's structural features the banana doesn't: a non-trivial volume term $V(\theta)$, a Fisher metric with additive prior–plus–likelihood structure, and a dimension where Cholesky cost starts to matter relative to gradient evaluation.
 
 ### 10.1 The model
 
@@ -1041,7 +1041,7 @@ Two structural features matter. First, the likelihood part is *diagonal* and *po
 
 ### 10.3 RMHMC on the $d = 25$ benchmark
 
-The viz below runs RMHMC on the LCP posterior at user-selectable kernel length-scale $\rho$ and sample count, then summarizes posterior recovery. Both the posterior mean and pointwise posterior std are plotted as heatmaps alongside the synthetic ground truth.
+The viz below runs RMHMC on the LGCP posterior at user-selectable kernel length-scale $\rho$ and sample count, then summarizes posterior recovery. Both the posterior mean and pointwise posterior std are plotted as heatmaps alongside the synthetic ground truth.
 
 Two things to call out. First, RMHMC correctly recovers the spatial pattern of $\boldsymbol{x}_{\text{true}}$. The posterior mean is not $\boldsymbol{x}_{\text{true}}$ to within Monte Carlo error, and should not be — the posterior has its own spread. In the notebook's run, $\|\text{posterior mean} - \boldsymbol{x}_{\text{true}}\| = 2.045$ against an average posterior standard deviation of $0.37$ per component, about what 25 components of posterior uncertainty add up to ($\sqrt{25} \times 0.37 \approx 1.85$).
 
@@ -1049,11 +1049,11 @@ Second, the *posterior standard deviation* heatmap shows where the data is infor
 
 ### 10.4 Scaling beyond $d \approx 25$
 
-The Girolami–Calderhead 2011 paper ran the LCP on a $64 \times 64$ grid, $d = 4096$ — far beyond this $d = 25$ demo.
+The Girolami–Calderhead 2011 paper ran the LGCP on a $64 \times 64$ grid, $d = 4096$ — far beyond this $d = 25$ demo.
 
 What changes as $d$ grows. Cholesky cost grows as $d^3$. Even a modest step to $d = 64$ (an $8 \times 8$ grid) makes each factorization $(64/25)^3 \approx 17\times$ more expensive than at $d = 25$. The per-step cost is now Cholesky-dominated. Gradient evaluation and FP iteration overhead become almost free by comparison.
 
-One tempting structural exploit does not pay here. $G(\boldsymbol{x}) = D(\boldsymbol{x}) + \Lambda$ with $D$ diagonal and $\Lambda$ constant, so we could hold $\Lambda$'s Cholesky fixed and use the Woodbury identity $(D + \Lambda)^{-1} = \Lambda^{-1} - \Lambda^{-1}(D^{-1} + \Lambda^{-1})^{-1}\Lambda^{-1}$. But the inner matrix $D^{-1} + \Lambda^{-1}$ is dense — $\Lambda^{-1} = K$ is the full kernel matrix — so the inner solve is still $O(d^3)$. Woodbury pays off only when the update to $\Lambda$ is low-rank, and a full-rank diagonal $D(\boldsymbol{x})$ is not; on the LCP the per-step Cholesky stays the cost to beat. The half-triangle trick of §8.3 does pay off at $d = 64$.
+One tempting structural exploit does not pay here. $G(\boldsymbol{x}) = D(\boldsymbol{x}) + \Lambda$ with $D$ diagonal and $\Lambda$ constant, so we could hold $\Lambda$'s Cholesky fixed and use the Woodbury identity $(D + \Lambda)^{-1} = \Lambda^{-1} - \Lambda^{-1}(D^{-1} + \Lambda^{-1})^{-1}\Lambda^{-1}$. But the inner matrix $D^{-1} + \Lambda^{-1}$ is dense — $\Lambda^{-1} = K$ is the full kernel matrix — so the inner solve is still $O(d^3)$. Woodbury pays off only when the update to $\Lambda$ is low-rank, and a full-rank diagonal $D(\boldsymbol{x})$ is not; on the LGCP the per-step Cholesky stays the cost to beat. The half-triangle storage of §8.3 still halves the memory for $G$ and its factor, but it does not change the $O(d^3)$ count.
 
 For $d$ much larger than $\sim 100$, the practitioner should consider alternatives. INLA approximates the posterior using nested Laplace approximations and runs in seconds even at $d = 1000$. Variational methods scale similarly. RMHMC stays competitive when *full posterior samples* are required and when the spatial dimension is moderate (up to a few hundred). Beyond that, the dimension is the practitioner's enemy and structure-aware approximations win.
 
@@ -1061,8 +1061,8 @@ For $d$ much larger than $\sim 100$, the practitioner should consider alternativ
 
 <Figure
   src="/images/topics/riemann-manifold-hmc/10_lcp_posterior_summary.png"
-  alt="Four-panel heatmap showing LCP true intensity, observed counts, RMHMC posterior mean, and pointwise posterior standard deviation on a 5x5 grid."
-  caption="Figure 10 (static fallback). LCP posterior recovery at d = 25 from the notebook. Posterior mean tracks the ground truth; std is small where data is informative."
+  alt="Four-panel heatmap showing LGCP true intensity, observed counts, RMHMC posterior mean, and pointwise posterior standard deviation on a 5x5 grid."
+  caption="Figure 10 (static fallback). LGCP posterior recovery at d = 25 from the notebook. Posterior mean tracks the ground truth; std is small where data is informative."
 />
 
 ---
@@ -1073,11 +1073,11 @@ What the topic looks like in production code rather than in pedagogical expositi
 
 ### 11.1 Buffer hoisting and the inner-loop discipline
 
-Per-leapfrog cost on the banana ($d = 2$) is microseconds; on the LCP ($d = 25$) it's a few hundred microseconds; in production at $d \approx 100$ it's milliseconds. Across all three regimes, the largest avoidable cost is *memory allocation in the inner loop*. The discipline: allocate every scratch buffer *once* before the trajectory loop, reuse with in-place writes. For the generalized leapfrog of §5: the position scratch and momentum scratch allocated as fixed-length arrays before the outer sample loop; the Cholesky factor and metric inverse allocated once before the FP iteration loop.
+Per-leapfrog cost on the banana ($d = 2$) is microseconds; on the LGCP ($d = 25$) it's a few hundred microseconds; in production at $d \approx 100$ it's milliseconds. Across all three regimes, the largest avoidable cost is *memory allocation in the inner loop*. The discipline: allocate every scratch buffer *once* before the trajectory loop, reuse with in-place writes. For the generalized leapfrog of §5: the position scratch and momentum scratch allocated as fixed-length arrays before the outer sample loop; the Cholesky factor and metric inverse allocated once before the FP iteration loop.
 
 ### 11.2 The implicit-leapfrog inner solver: fixed-point vs Newton
 
-The fixed-point iteration of §5.5 converges linearly at rate $\rho \approx \epsilon \cdot L_K$, where $L_K$ is the local Lipschitz constant of the relevant kinetic-energy gradient. At well-tuned $\epsilon$, the iteration count is 3–6 to reach a $10^{-6}$ tolerance, and the FP iteration is the right choice: simple to implement, no Jacobian assembly, robust to model structure.
+The fixed-point iteration of §5.5 converges linearly at rate $\rho \approx \epsilon \cdot L_K$, where $L_K$ is the local Lipschitz constant of the relevant kinetic-energy gradient. At well-tuned $\epsilon$, the iteration count is typically 5–7 per implicit solve to reach a $10^{-6}$ tolerance (the §5 banana run at $\epsilon = 0.10$ had medians of 6 for the momentum half-step and 7 for the position step, never more than 9), and the FP iteration is the right choice: simple to implement, no Jacobian assembly, robust to model structure.
 
 Newton's method is the standard alternative — quadratic convergence but per-iteration cost includes a Jacobian eval and a linear solve. The cost trade: for $d = 2$ Newton's per-iteration cost is roughly $2 \times$ FP's. For larger $d$ where the Jacobian is a $d \times d$ system, Newton's per-iteration cost is $O(d^3)$ from the solve — comparable to the per-leapfrog Cholesky. Newton wins when FP would take more than $\sim 2 \times$ as many iterations.
 
@@ -1139,7 +1139,7 @@ The framework matters because it puts RMHMC in a continuous spectrum of related 
 
 The Fisher information metric was already a working tool in machine learning before RMHMC. *Natural gradient descent* (Amari 1998) replaces the Euclidean gradient $\nabla L(\theta)$ in optimization with the *natural gradient* $G(\theta)^{-1} \nabla L(\theta)$, on the argument that the natural gradient is invariant under reparameterization and respects the local geometry of the parameter manifold. Natural gradient appears throughout modern deep learning: K-FAC and its variants (Martens 2014, Martens and Grosse 2015) in supervised learning; trust-region policy optimization (TRPO; Schulman et al. 2015) in reinforcement learning; conjugate-computation variational inference (CVI; Khan and Lin 2017) and the broader natural-gradient VI line of work.
 
-The connection to RMHMC. Both methods use the same Fisher matrix $G(\theta)$, but for different purposes: natural gradient uses it to *precondition the search direction* in optimization; RMHMC uses it to *precondition the kinetic energy* in sampling. Continuous-time RMHMC in the overdamped limit (large friction, momentum integrated out) reduces to a preconditioned Langevin dynamics whose drift term is exactly $-G(\theta)^{-1} \nabla U(\theta)$ — the natural gradient. So natural gradient is RMHMC's first-order analog.
+The connection to RMHMC. Both methods use the same Fisher matrix $G(\theta)$, but for different purposes: natural gradient uses it to *precondition the search direction* in optimization; RMHMC uses it to *precondition the kinetic energy* in sampling. Continuous-time RMHMC in the overdamped limit (large friction, momentum integrated out) reduces to a preconditioned Langevin dynamics with drift $-G(\theta)^{-1} \nabla U(\theta) + \Gamma(\theta)$, where $\Gamma_i(\theta) = \sum_j \partial_j [G(\theta)^{-1}]_{ij}$ is the §12.1 correction term. The first piece is exactly the natural gradient; $\Gamma$ is the extra term that keeps $\pi$ invariant when the preconditioner varies with position. So natural gradient is RMHMC's first-order analog.
 
 The practical consequence is straightforward. Models with reliable natural-gradient implementations — Bayesian deep learning with K-FAC variants, RL with TRPO-style natural policy gradient, NGVI for variational families — have the metric tensor already implemented; promoting it from a preconditioner to an RMHMC mass matrix is mechanical.
 
@@ -1147,13 +1147,13 @@ The practical consequence is straightforward. Models with reliable natural-gradi
 
 The Fisher metric is canonical (per Čencov, §3.4), but it isn't always available or convenient. Several alternatives have been developed.
 
-**SoftAbs (Betancourt 2013).** When the Fisher metric is ill-defined — for non-likelihood targets, or for likelihoods where $\mathbb{E}_y[-\nabla^2_\theta \log p]$ has no closed form — the natural fallback is the *observed Hessian* $-\nabla^2_\theta \log \pi(\theta)$. The problem: the observed Hessian can have negative eigenvalues at points where the log-target isn't locally concave, making it unusable as an SPD metric. SoftAbs solves this by mapping the eigenvalues through a smooth absolute-value function. SoftAbs is the standard fallback metric in Stan's experimental RMHMC implementations.
+**SoftAbs (Betancourt 2013).** When the Fisher metric is ill-defined — for non-likelihood targets, or for likelihoods where $\mathbb{E}_y[-\nabla^2_\theta \log p]$ has no closed form — the natural fallback is the *observed Hessian* $-\nabla^2_\theta \log \pi(\theta)$. The problem: the observed Hessian can have negative eigenvalues at points where the log-target isn't locally concave, making it unusable as an SPD metric. SoftAbs solves this by mapping the eigenvalues through a smooth absolute-value function. SoftAbs is the standard fallback metric in Stan's experimental RMHMC development code, which released Stan does not expose.
 
-**Outer-product-of-gradients (OPG) metric.** The empirical Fisher $G_{\text{OPG}}(\theta) = \tfrac{1}{N} \sum_n [\nabla \log p(y_n \mid \theta)][\nabla \log p(y_n \mid \theta)]^\top$ is the data-driven analog of the population Fisher. It's always SPD and computable from likelihood gradients alone — no Hessian.
+**Outer-product-of-gradients (OPG) metric.** The empirical Fisher $G_{\text{OPG}}(\theta) = \tfrac{1}{N} \sum_n [\nabla \log p(y_n \mid \theta)][\nabla \log p(y_n \mid \theta)]^\top$ is the data-driven analog of the population Fisher. It's always positive semidefinite (positive definite once the $N$ score vectors span $\mathbb{R}^d$, which needs $N \ge d$) and computable from likelihood gradients alone — no Hessian.
 
 **Magnetic HMC (Tripuraneni, Rowland, Ghahramani, and Turner 2017).** Adds a non-conservative "magnetic" force term to the Hamiltonian, enabling rotational dynamics that can escape local modes and traverse pathological geometry differently from RMHMC. Magnetic HMC is sometimes used as a complement to RMHMC rather than a replacement.
 
-**Riemannian NUTS.** Betancourt (2013) and subsequent implementations adapt the NUTS adaptive-trajectory-length criterion to the Riemannian setting using metric-aware U-turn conditions (cf. §7.2). The resulting sampler combines RMHMC's position-aware metric with NUTS's automatic $L$-selection, and is the production-ready combination of the two threads.
+**Riemannian NUTS.** Betancourt (2013) and subsequent implementations adapt the NUTS adaptive-trajectory-length criterion to the Riemannian setting using metric-aware U-turn conditions (cf. §7.2). The resulting sampler combines RMHMC's position-aware metric with NUTS's automatic $L$-selection, and is the natural combination of the two threads, though it remains research-grade rather than part of a released Stan sampler.
 
 ### 12.4 Open frontiers
 

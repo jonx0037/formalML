@@ -100,12 +100,27 @@ export function growthHalfPlane(n: number): number {
   return n * n - n + 2;
 }
 
-/** Axis-aligned rectangles in R^2: empirical or Sauer–Shelah ceiling.
- *  No closed form. For pedagogical viz we use the Sauer–Shelah ceiling
- *  C(n, <= 4) as the upper-envelope curve; for empirical n <= 12 the
- *  enumeration is brute-forced in the notebook. */
+/** Axis-aligned rectangles in R^2: the Sauer–Shelah ceiling C(n, <= 4), capped at 2^n.
+ *  This is an upper bound, not the growth function; see growthRectangle2D for the
+ *  exact values (Pi_rect(5) = 28 < 31). */
 export function growthRectangle2DBound(n: number): number {
   return Math.min(Math.pow(2, n), sauerShelahBinomialSum(n, 4));
+}
+
+/** Exact growth function of axis-aligned rectangles in R^2 for n = 0..12.
+ *  A small perturbation never loses a realizable labeling, so the maximum is
+ *  attained by points with distinct coordinates, i.e. by a permutation of ranks.
+ *  Values come from exhaustive search over all n! orderings (a nonempty labeling
+ *  is counted once, via its rank-space bounding box). For every n <= 12 the
+ *  maximum equals I(floor(n/2)) * I(ceil(n/2)) with I(k) = k(k+1)/2 + 1, attained
+ *  by two decreasing runs, e.g. ranks (1, 0, 4, 3, 2) at n = 5. */
+export const RECT_2D_GROWTH_EXACT: readonly number[] = [
+  1, 2, 4, 8, 16, 28, 49, 77, 121, 176, 256, 352, 484,
+];
+
+/** Exact Pi_rect(n) for 0 <= n <= 12; null beyond the verified range. */
+export function growthRectangle2D(n: number): number | null {
+  return Number.isInteger(n) && n >= 0 && n < RECT_2D_GROWTH_EXACT.length ? RECT_2D_GROWTH_EXACT[n] : null;
 }
 
 // -----------------------------------------------------------------------------

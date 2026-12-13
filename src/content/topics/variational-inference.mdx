@@ -321,6 +321,8 @@ Now the *importance-sampling identity*: for any density $q$ on $\Theta$ that put
 
 $$p(x) \;=\; \int p(x, \theta)\,d\theta \;=\; \int q(\theta) \cdot \frac{p(x, \theta)}{q(\theta)}\,d\theta \;=\; \mathbb{E}_q\!\left[\frac{p(x, \theta)}{q(\theta)}\right].$$
 
+Definition 1 below assumes the reverse condition, that $q$ is absolutely continuous with respect to $p(x, \cdot)$. Under that assumption alone the same computation runs over the support of $q$ and gives $\mathbb{E}_q[p(x, \theta)/q(\theta)] = \int_{\{q > 0\}} p(x, \theta)\,d\theta \le p(x)$, so the lower bound derived next still holds; equality in this step needs $q$ to cover the support of $p(x, \cdot)$.
+
 The marginal likelihood is the expectation under $q$ of the ratio between the joint and $q$. Taking logs and applying Jensen's inequality to $\log$:
 
 $$\log p(x) \;=\; \log \mathbb{E}_q\!\left[\frac{p(x, \theta)}{q(\theta)}\right] \;\ge\; \mathbb{E}_q\!\left[\log \frac{p(x, \theta)}{q(\theta)}\right] \;=\; \mathbb{E}_q[\log p(x, \theta)] - \mathbb{E}_q[\log q(\theta)].$$
@@ -416,7 +418,7 @@ $$p(x, \theta) \;=\; \prod_{i=1}^n \mathcal{N}(x_i \mid \theta, \sigma^2) \cdot 
 
 $$p(\theta \mid x) \;=\; \mathcal{N}\bigl(\theta \mid \mu_{\mathrm{post}},\, \sigma_{\mathrm{post}}^2\bigr), \qquad \sigma_{\mathrm{post}}^2 = \left(\frac{1}{\tau^2} + \frac{n}{\sigma^2}\right)^{-1}, \qquad \mu_{\mathrm{post}} = \sigma_{\mathrm{post}}^2 \cdot \frac{n \bar x}{\sigma^2},$$
 
-where $\bar x = n^{-1} \sum_i x_i$ is the sample mean. The posterior precision is the prior precision plus $n$ times the data precision, and the posterior mean is the posterior precision times the data's natural-parameter contribution. This is the standard Gaussian–Gaussian conjugate result.
+where $\bar x = n^{-1} \sum_i x_i$ is the sample mean. The posterior precision is the prior precision plus $n$ times the data precision, and the posterior mean is the posterior variance times the data's natural-parameter contribution $n \bar x / \sigma^2$. This is the standard Gaussian–Gaussian conjugate result.
 
 **Variational family.** Take $\mathcal{Q} = \{\mathcal{N}(\theta \mid \mu, s^2) : \mu \in \mathbb{R},\, s^2 > 0\}$, the family of all 1D Gaussians. Crucially, the true posterior is *in* this family — the conjugate setup is the rare case where $\mathcal{Q}$ contains $p(\cdot \mid x)$.
 
@@ -506,7 +508,7 @@ The reading: the optimal $q_j$ given the others is proportional to the exponenti
 >
 > Convergence is monitored by tracking the ELBO; halt when the ELBO change between sweeps falls below a tolerance.
 
-The monotonicity of the ELBO under CAVI follows immediately from Theorem 2: each block update either increases the ELBO (if $q_j$ wasn't already optimal) or leaves it unchanged, so the ELBO is non-decreasing across iterations. Like EM, CAVI is guaranteed to converge to a *local* maximum of the ELBO; the global maximum is generally unattainable because the ELBO is non-concave in $q$ for non-trivial models — particularly for mixtures, where the symmetry across component labels generates exponentially many local maxima.
+The monotonicity of the ELBO under CAVI follows immediately from Theorem 2: each block update either increases the ELBO (if $q_j$ wasn't already optimal) or leaves it unchanged, so the ELBO is non-decreasing across iterations. Like EM, CAVI is guaranteed to converge to a *local* maximum of the ELBO; the global maximum is generally unattainable because the ELBO is not jointly concave in the mean-field factors $(q_1, \ldots, q_m)$ for non-trivial models (it is concave in each factor separately, and concave in $q$ over the unrestricted space of distributions, as §6.1 notes) — particularly for mixtures, where the symmetry across component labels generates exponentially many local maxima.
 
 <CAVITrajectoryExplorer client:visible />
 
@@ -560,7 +562,7 @@ The within-block factorizations across $k$ and $i$ are part of the mean-field ch
 
 $$r_{ik} \;:=\; q(z_i = k) \;\propto\; \exp\!\Bigl\{ -\frac{1}{2\sigma^2} \bigl( \|x_i - m_k\|^2 + d \, s_k^2 \bigr) \Bigr\},$$
 
-normalized so $\sum_k r_{ik} = 1$. The variance-correction term $d \, s_k^2$ *softens* the responsibilities relative to the EM hard-assignment limit: posterior uncertainty about $\mu_k$ pulls the soft assignments toward uniformity.
+normalized so $\sum_k r_{ik} = 1$. The variance-correction term $d \, s_k^2$ does not depend on $i$: it multiplies every point's weight on component $k$ by the same factor $\exp\{-d \, s_k^2 / (2\sigma^2)\}$, so posterior uncertainty about $\mu_k$ down-weights component $k$ for all points at once. When all the $s_k^2$ are equal, the correction cancels in the normalization.
 
 *Update for $q(\mu_k)$.* The complete conditional $p(\mu_k \mid x, z, \mu_{-k})$ is a Gaussian — conjugate combination of the prior and the points hard-assigned to component $k$. Replacing the hard assignments with expected responsibilities under $q(z)$ gives the §2 conjugate Gaussian–Gaussian update applied to *soft-assigned* sufficient statistics:
 
@@ -659,7 +661,7 @@ $$\theta \;=\; \mu \,+\, \sigma \odot \epsilon, \qquad \epsilon \sim \mathcal{N}
 For any $\phi = (\mu, \log \sigma)$, the right-hand side has the right distribution, and the dependence on $\phi$ is through $g$ rather than through $q_0$.
 
 <TheoremBlock type="theorem" number={4} title="Reparameterization (pathwise) gradient">
-Suppose $\theta = g(\epsilon, \phi)$ with $\epsilon \sim q_0$ (independent of $\phi$), $\theta \sim q_\phi$, $g$ differentiable in $\phi$ for each $\epsilon$, and $f$ a function such that $\mathbb{E}_{q_0}\|\nabla_\phi f(g(\epsilon, \phi))\| < \infty$. Then
+Suppose $\theta = g(\epsilon, \phi)$ with $\epsilon \sim q_0$ (independent of $\phi$), $\theta \sim q_\phi$, $g$ differentiable in $\phi$ for each $\epsilon$, and $f$ a differentiable function with a dominating bound uniform near $\phi$: there are a neighborhood $U$ of $\phi$ and a function $h$ with $\|\nabla_{\phi'} f(g(\epsilon, \phi'))\| \le h(\epsilon)$ for all $\phi' \in U$ and $\mathbb{E}_{q_0}[h(\epsilon)] < \infty$. Then
 
 $$\nabla_\phi \mathbb{E}_{q_\phi}[f(\theta)] \;=\; \mathbb{E}_{q_0}\!\bigl[\nabla_\phi f(g(\epsilon, \phi))\bigr].$$
 </TheoremBlock>
@@ -669,7 +671,7 @@ By the change-of-variables theorem and independence of $\epsilon$ from $\phi$,
 
 $$\mathbb{E}_{q_\phi}[f(\theta)] \;=\; \mathbb{E}_{q_0}\!\bigl[f(g(\epsilon, \phi))\bigr] \;=\; \int f(g(\epsilon, \phi))\,q_0(\epsilon)\,d\epsilon.$$
 
-The right-hand side has $\phi$ only inside $f \circ g$, not in the measure. Differentiating under the integral sign — the dominated-convergence integrability assumption is what licenses this — gives $\int \nabla_\phi f(g(\epsilon, \phi))\,q_0(\epsilon)\,d\epsilon = \mathbb{E}_{q_0}[\nabla_\phi f(g(\epsilon, \phi))]$. $\square$
+The right-hand side has $\phi$ only inside $f \circ g$, not in the measure. Differentiating under the integral sign is licensed by the uniform bound $h$: by the mean-value theorem, the difference quotients of $f(g(\epsilon, \cdot))$ at $\phi$ are bounded by $h(\epsilon)$ for small steps, and dominated convergence passes the limit inside. This gives $\int \nabla_\phi f(g(\epsilon, \phi))\,q_0(\epsilon)\,d\epsilon = \mathbb{E}_{q_0}[\nabla_\phi f(g(\epsilon, \phi))]$. $\square$
 </TheoremBlock>
 
 Applied to the ELBO with $f(\theta) = \log p(x, \theta) - \log q_\phi(\theta)$ and the Gaussian reparameterization $\theta = \mu + \sigma \odot \epsilon$:
@@ -725,7 +727,7 @@ with equality if and only if $\theta_j$ is independent of $\theta_{-j}$ under $p
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-Write $S := \mathrm{diag}(s_1^2, \ldots, s_d^2)$. The KL divergence between two zero-mean Gaussians is
+Write $S := \mathrm{diag}(s_1^2, \ldots, s_d^2)$. The KL divergence from the mean-field Gaussian $\mathcal{N}(\mu, S)$ to the zero-mean target is
 
 $$\mathrm{KL}\bigl(\mathcal{N}(\mu, S)\,\|\,\mathcal{N}(0, \Sigma)\bigr) \;=\; \tfrac{1}{2}\bigl[\,\mathrm{tr}(\Sigma^{-1} S) \,+\, \mu^\top \Sigma^{-1} \mu \,-\, d \,+\, \log|\Sigma| \,-\, \log|S|\,\bigr].$$
 
@@ -748,7 +750,7 @@ $$s_j^{*2} \;=\; \Sigma_{jj} \,-\, \underbrace{\Sigma_{j, -j}\,\Sigma_{-j, -j}^{
 Because $\Sigma$ is positive definite, so is its principal submatrix $\Sigma_{-j, -j}$, hence $\Sigma_{-j, -j}^{-1}$ is positive definite, hence the quadratic form $c_j = \Sigma_{j, -j}\,\Sigma_{-j, -j}^{-1}\,\Sigma_{-j, j} \ge 0$, with equality iff $\Sigma_{j, -j} = 0$. The latter condition is exactly $\mathrm{Cov}(\theta_j, \theta_{-j}) = 0$, equivalent to $\theta_j \perp \theta_{-j}$ under the joint Gaussian. $\square$
 </TheoremBlock>
 
-The reading: when we coerce a correlated Gaussian into a product of independent Gaussian marginals, each marginal variance shrinks from $\Sigma_{jj}$ (the true marginal) to $1/(\Sigma^{-1})_{jj}$ (the *conditional* variance of $\theta_j$ given $\theta_{-j}$ at zero, since for a Gaussian $\mathrm{Var}(\theta_j \mid \theta_{-j}) = 1/(\Sigma^{-1})_{jj}$). Mean-field VI confuses the marginal with the conditional, and the conditional is always tighter.
+The reading: when we coerce a correlated Gaussian into a product of independent Gaussian marginals, each marginal variance shrinks from $\Sigma_{jj}$ (the true marginal) to $1/(\Sigma^{-1})_{jj}$ (the *conditional* variance of $\theta_j$ given $\theta_{-j}$ at zero, since for a Gaussian $\mathrm{Var}(\theta_j \mid \theta_{-j}) = 1/(\Sigma^{-1})_{jj}$). Mean-field VI confuses the marginal with the conditional, and the conditional is never wider (strictly narrower unless $\theta_j$ is independent of $\theta_{-j}$).
 
 The §1 panel (b) figure was a special case of this theorem: a 2D Gaussian with correlation $\rho = 0.85$, where the diagonal-Gaussian projection shrinks each marginal variance by a factor of $1 - \rho^2 = 0.2775$. The §3 GMM and §4 logistic-regression posteriors are not Gaussian, so Theorem 5 doesn't apply *literally*; but the qualitative phenomenon — mean-field VI's reverse-KL projection systematically underestimates posterior uncertainty along correlated directions — extends to general posteriors with empirical regularity (Turner and Sahani 2011), without admitting a comparably clean closed form.
 
@@ -770,7 +772,7 @@ $$\log q_\phi(\theta) \,=\, -\sum_j \ell_j \,-\, \tfrac{1}{2}\|L^{-1}(\theta - \
 
 with $\log|\det L| = \sum_j \ell_j$ from the triangular form. The ELBO gradient is `jax.grad` of the MC ELBO; nothing changes. The cost is the parameter count: $d + d(d+1)/2 = O(d^2)$ rather than $O(d)$, which is fine for moderate $d$ (hundreds) and prohibitive for high-dimensional latent spaces (millions, as in deep generative models). For Bayesian models with up to thousands of parameters — Bayesian logistic regression, Gaussian processes, mixed-effects models with moderate random-effect dimension — full-rank ADVI is the reasonable default, and Stan, PyMC, and NumPyro all expose it as a one-line option.
 
-When the true posterior is approximately Gaussian — for instance, when the Bernstein–von Mises theorem applies, and $n$ is large enough that the posterior concentrates around the MLE — full-rank VI exactly recovers the right covariance. The Laplace approximation in §4.5 is the special case where the variational mean is fixed at the MAP, and the variational covariance is fixed at the inverse-Hessian; full-rank VI jointly optimizes both and produces the same answer in the large-$n$ limit, sometimes with better small-$n$ behavior because the variational objective is global rather than local.
+When the true posterior is approximately Gaussian — for instance, when the Bernstein–von Mises theorem applies, and $n$ is large enough that the posterior concentrates around the MLE — full-rank VI recovers the right covariance asymptotically. The Laplace approximation in §4.5 is the special case where the variational mean is fixed at the MAP, and the variational covariance is fixed at the inverse-Hessian; full-rank VI jointly optimizes both and produces the same answer in the large-$n$ limit, sometimes with better small-$n$ behavior because the variational objective is global rather than local.
 
 When the true posterior is *not* approximately Gaussian — multimodal, banana-shaped, funnel-shaped, heavy-tailed — even full-rank Gaussian fails, because no Gaussian can curve, branch, or split. The §5.4 banana posterior is the canonical visual demonstration; the §5.3 normalizing-flow machinery is the response.
 
@@ -812,7 +814,7 @@ so $\log|\det J_{T_\phi}(\epsilon)| = \sum_{j} s_\phi(\epsilon_a)_j$ — linear 
 
 **Autoregressive flows** (Kingma, Salimans, Jozefowicz et al. 2016, "IAF"; Papamakarios, Pavlakou, and Murray 2017, "MAF"). Each output coordinate depends only on the previous ones: $T_\phi(\epsilon)_j = h_\phi(\epsilon_j; \epsilon_{<j})$. The Jacobian is triangular by construction. IAF runs the autoregressive direction *forward* (cheap to sample, expensive to evaluate density at arbitrary $\theta$, fine for VI, which only needs the forward direction); MAF runs it *backward* (cheap density evaluation, expensive sampling, better suited to density estimation).
 
-Continuous-time flows (Chen et al. 2018, "Neural ODEs"), residual flows, and spline flows further extend the toolkit. The complete taxonomy of normalizing-flow architectures, their invertibility classes, and their tradeoffs is the subject of the planned **Normalizing Flows** *(coming soon)* topic in T3; we treat them here only as a *variational family* and forward-link for the architectural detail.
+Continuous-time flows (Chen et al. 2018, "Neural ODEs"), residual flows, and spline flows further extend the toolkit. The complete taxonomy of normalizing-flow architectures, their invertibility classes, and their tradeoffs is the subject of the [Normalizing Flows](/topics/normalizing-flows) topic; we treat them here only as a *variational family* and link there for the architectural detail.
 
 ### 5.4 Worked example: a banana posterior
 
@@ -842,7 +844,7 @@ The flow's gain is qualitative: it is the only family here that can bend at all.
 
 ## 6. Connections and limits
 
-Variational inference sits at a junction. Backward, it inherits the divergence machinery developed in [KL divergence](/topics/kl-divergence) and the Bayesian-computation framing developed across the formalstatistics Bayes track. Forward, it is the substrate of half a dozen planned T5 topics — Bayesian neural networks, normalizing flows as standalone density estimators, probabilistic programming, sparse Bayesian priors, meta-learning, and variational Bayes for model selection. Sideways, it shares deep structural ties with optimization (the ELBO is a free-energy minimization), with information theory (Fano-type lower bounds appear in mutual-information VI), and with the geometry of probability distributions (the natural gradient of §4.2 is the Fisher metric on the space of $q_\phi$). This section orients the topic among its neighbors, then lays out the assumptions and pathologies that bound where VI is the right tool and where it isn't.
+Variational inference sits at a junction. Backward, it inherits the divergence machinery developed in [KL divergence](/topics/kl-divergence) and the Bayesian-computation framing developed across the formalstatistics Bayes track. Forward, it is the substrate of half a dozen follow-on topics — Bayesian neural networks, normalizing flows as standalone density estimators, probabilistic programming, sparse Bayesian priors, meta-learning, and variational Bayes for model selection. Sideways, it shares deep structural ties with optimization (the ELBO is a free-energy minimization), with information theory (Fano-type lower bounds appear in mutual-information VI), and with the geometry of probability distributions (the natural gradient of §4.2 is the Fisher metric on the space of $q_\phi$). This section orients the topic among its neighbors, then lays out the assumptions and pathologies that bound where VI is the right tool and where it isn't.
 
 ### 6.1 Within formalML
 
@@ -854,14 +856,14 @@ Variational inference sits at a junction. Backward, it inherits the divergence m
 
 [**Information geometry**](/topics/information-geometry). The natural gradient of §4.2 is the gradient on the statistical manifold of $q_\phi$, with the Fisher information $F(\phi)$ as the metric tensor. Information-geometric perspectives also clarify why mean-field VI's structural error from §5.1 is *intrinsic*, not algorithmic: the mean-field family is a low-dimensional submanifold of the full distribution space, and the reverse-KL projection onto it is the orthogonal projection in the Fisher–Rao metric, with all the rigidity that orthogonal projection implies.
 
-**Forward links to planned T5 topics.** VI is the substrate, in different ways, of:
+**Forward links to follow-on topics.** VI is the substrate, in different ways, of:
 
 - [Bayesian Neural Networks](/topics/bayesian-neural-networks). Mean-field weight-space VI is the original recipe (Hinton and van Camp 1993; Graves 2011; Blundell et al. 2015); the §4.4 reparameterization gradient makes it tractable for deep networks. The structural-error theorem of §5.1 motivates the modern shift toward more expressive variational posteriors (full-rank in lower dimensions, normalizing flows in higher dimensions).
-- **Normalizing Flows** *(coming soon)*. §5.3 introduced flows as a *variational family*. The dedicated topic develops them as standalone density estimators, develops the full architectural taxonomy (coupling, autoregressive, continuous-time, residual, spline), and treats the inverse direction — flows for sampling from data distributions in deep generative modeling.
-- **Probabilistic Programming** *(coming soon)*. Stan, PyMC, and NumPyro all expose ADVI as a one-line option; the §4.4 recipe is what lives under the hood. The PPL topic treats the constrained-to-unconstrained transforms, the automatic differentiation pipeline, and the inference compiler that turns a model declaration into a runnable VI inference engine.
+- [Normalizing Flows](/topics/normalizing-flows). §5.3 introduced flows as a *variational family*. The dedicated topic develops them as standalone density estimators, develops the full architectural taxonomy (coupling, autoregressive, continuous-time, residual, spline), and treats the inverse direction — flows for sampling from data distributions in deep generative modeling.
+- [Probabilistic Programming](/topics/probabilistic-programming). Stan, PyMC, and NumPyro all expose ADVI as a one-line option; the §4.4 recipe is what lives under the hood. The PPL topic treats the constrained-to-unconstrained transforms, the automatic differentiation pipeline, and the inference compiler that turns a model declaration into a runnable VI inference engine.
 - [Variational Bayes for Model Selection](/topics/variational-bayes-for-model-selection). The ELBO is a *free* lower bound on $\log p(x)$, so a higher ELBO means a higher (lower bound on the) log-evidence, which means a better model fit in the Bayes-factor sense. VBMS develops this into a full model-comparison framework — the variational equivalent of the marginal-likelihood–based Bayes-factor methods covered in formalstatistics's [Bayesian Model Comparison and BMA](https://www.formalstatistics.com/topics/bayesian-model-comparison-and-bma).
 - [Sparse Bayesian Priors](/topics/sparse-bayesian-priors). Horseshoe, regularized horseshoe, spike-and-slab, and R2-D2 priors all admit VI inference, with HMC-friendly reparameterizations that also double as ADVI-friendly. The §5 expressiveness hierarchy is exactly what's at stake: mean-field VI on a horseshoe prior badly underestimates the heavy-tailed posterior on the small-magnitude coefficients; full-rank or flow-based VI recovers it. The Sparse Bayesian Priors topic §7 specializes Theorem 5.1 to heavy-tailed local-global posteriors.
-- **Meta-Learning** *(coming soon)*. Neural Processes (Garnelo et al. 2018) are amortized VI: the variational parameters $\phi$ are themselves the output of an encoder network conditioned on a context set. The §4.4 reparameterization recipe is what makes amortized inference end-to-end differentiable.
+- [Meta-Learning](/topics/meta-learning). Neural Processes (Garnelo et al. 2018) are amortized VI: the variational parameters $\phi$ are themselves the output of an encoder network conditioned on a context set. The §4.4 reparameterization recipe is what makes amortized inference end-to-end differentiable.
 - [Stochastic-Gradient MCMC](/topics/stochastic-gradient-mcmc). The sample-based scalable alternative to VI. Reverse-KL VI's mode-seeking pathology (§5.1) motivates SG-MCMC's mass-covering advantage; SG-MCMC pays in slow mixing what VI pays in family bias. A practical hybrid: VI to find modes quickly, SG-MCMC to refine the posterior estimates near each mode.
 
 ### 6.2 Cross-site connections
@@ -884,7 +886,7 @@ Variational inference sits at a junction. Backward, it inherits the divergence m
 
 VI's failure modes are structural, well-understood, and worth keeping in front of the reader rather than tucked into a footnote.
 
-**Posterior variance is systematically underestimated.** Theorem 5 made this exact for Gaussian targets and mean-field families; the qualitative phenomenon extends to non-Gaussian targets and richer families, with the magnitude of underestimation shrinking as the family grows in expressiveness but not vanishing for any parametric family. The operational consequence: a 95% credible interval read off a VI posterior is *narrower* than the corresponding HMC-based interval, often by a factor that materially changes inference. For exploratory data analysis or fast-iteration model development, this is acceptable; for inference whose conclusions hinge on whether a parameter is significantly nonzero, it is not.
+**Posterior variance is systematically underestimated.** Theorem 5 made this exact for Gaussian targets and mean-field families; the qualitative phenomenon extends to non-Gaussian targets and richer families, with the magnitude of underestimation shrinking as the family grows in expressiveness but, for non-Gaussian targets, not vanishing for a fixed parametric family. (On a Gaussian target the full-rank Gaussian family removes it entirely.) The operational consequence: a 95% credible interval read off a VI posterior is *narrower* than the corresponding HMC-based interval, often by a factor that materially changes inference. For exploratory data analysis or fast-iteration model development, this is acceptable; for inference whose conclusions hinge on whether a parameter is significantly nonzero, it is not.
 
 **Mode-seeking on multimodal posteriors.** §1.3's panel (c) showed reverse-KL VI collapsing onto one mode of a bimodal target. The collapse is generic across any unimodal variational family on a multimodal target and persists even for normalizing flows of moderate complexity. The mixture-model GMM of §3.4 is multimodal in a *different* sense — the posterior is invariant to permutations of the component labels, so all modes are equivalent, and CAVI converges to one of them harmlessly. But genuine *physical* multimodality (e.g., bimodal Bayesian regression posteriors arising from genuine identifiability failure) is a setting where VI silently gives wrong answers, and only MCMC will catch the second mode.
 

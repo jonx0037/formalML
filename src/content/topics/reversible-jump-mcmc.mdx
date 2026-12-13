@@ -39,7 +39,10 @@ formalcalculusPrereqs:
     relationship: "The Jacobian determinant of the auxiliary-variable bijection T_m is the unit-conversion factor that makes the trans-dim acceptance ratio dimensionally consistent across fibers of different dimensions. §§5 through 8 use this throughout, with the master acceptance ratio in §7 absorbing |det J_T| as the new ingredient versus fixed-dim MH."
   - topic: "change-of-variables"
     site: "formalcalculus"
-    relationship: "The change-of-variables formula for measurable bijections is the measure-theoretic substrate of §5's Theorem 1 — without it, the push-forward density q_m divided by |det J_T| isn't well-defined. The inverse-function-theorem corollary that |det J_(T^-1)| = 1/|det J_T| is the algebraic core of §6's reversibility proof."
+    relationship: "The change-of-variables formula for measurable bijections is the measure-theoretic substrate of §5's Theorem 1 — without it, the push-forward density q_m divided by |det J_T| isn't well-defined."
+  - topic: "inverse-implicit"
+    site: "formalcalculus"
+    relationship: "The inverse function theorem gives T_m^(-1) as a C^1 map with J_(T^-1) = (J_T)^(-1) in §5's Theorem 1 (Step 1). Its corollary |det J_(T^-1)| = 1/|det J_T| is the algebraic core of §6's reversibility proof."
 formalstatisticsPrereqs:
   - topic: "bayesian-computation-and-mcmc"
     site: "formalstatistics"
@@ -209,7 +212,7 @@ Two examples will recur §-by-§ throughout the topic. We introduce both here so
 
 **The variable-selection lattice.** Given $p$ candidate covariates, the model space is the power set: $2^p$ subset-models indexed by binary indicators $\gamma \in \{0,1\}^p$, where $\gamma_j = 1$ iff covariate $j$ is included. Two models are *neighbors* if their $\gamma$ vectors differ by exactly one coordinate — one variable added or one dropped. The model space inherits a natural graph structure: the $p$-dimensional Boolean lattice, with layers indexed by cardinality $|S| = \sum_j \gamma_j$ and edges only between adjacent layers. Figure 1A draws the $p = 4$ case (16 models, 32 edges) at scale; in §9's worked example we run at $p = 8$ (256 models), at which scale full enumeration is still tractable and we can validate posterior inclusion probabilities exactly against an enumeration-computed gold standard.
 
-**The mixture-order question.** Given a univariate dataset, how many Gaussian components do we need? Each candidate model $M_K$ has parameters $\theta_K = (\mu_1, \sigma_1^2, w_1, \ldots, \mu_K, \sigma_K^2, w_K)$ — a $(3K-1)$-dimensional space (the $-1$ comes from the simplex constraint $\sum_j w_j = 1$). As $K$ grows, dimension grows by 3 per added component. RJ-MCMC moves between $K$ and $K \pm 1$ by *splitting* one component into two (dimension up by 3) or *merging* two into one (dimension down by 3), with auxiliary variables that parameterize how the split-or-merge happens. Figure 1B shows the canonical Galaxy dataset (Roeder 1990, $n = 82$ velocities in km/s × $10^3$) with $K = 2$, $K = 4$, $K = 6$ candidate fits overlaid. Visually, $K = 2$ underfits the central cluster, $K = 6$ adds bumps with no real support, and $K = 3$ or $K = 4$ looks about right — but the principled posterior over $K$ requires the sampler we're building. The numerical answer (Richardson–Green 1997 §6) is a posterior centered around $K = 3$ to $5$ depending on prior hyperparameters, and §10 reproduces this.
+**The mixture-order question.** Given a univariate dataset, how many Gaussian components do we need? Each candidate model $M_K$ has parameters $\theta_K = (\mu_1, \sigma_1^2, w_1, \ldots, \mu_K, \sigma_K^2, w_K)$ — a $(3K-1)$-dimensional space (the $-1$ comes from the simplex constraint $\sum_j w_j = 1$). As $K$ grows, dimension grows by 3 per added component. RJ-MCMC moves between $K$ and $K \pm 1$ by *splitting* one component into two (dimension up by 3) or *merging* two into one (dimension down by 3), with auxiliary variables that parameterize how the split-or-merge happens. Figure 1B shows the canonical Galaxy dataset (Roeder 1990, $n = 82$ velocities in km/s × $10^3$) with $K = 2$, $K = 4$, $K = 6$ candidate fits overlaid. Visually, $K = 2$ underfits the central cluster, $K = 6$ adds bumps with no real support, and $K = 3$ or $K = 4$ looks about right — but the principled posterior over $K$ requires the sampler we're building. Richardson–Green (1997, §4.1 and Table 1) report a widely spread Galaxy posterior favoring $K = 5$ to $7$, under a uniform prior on $\{1, \ldots, 30\}$ and a hierarchical variance prior; §10's simpler setup ($K_{\max} = 6$, fixed hyperparameters) puts its mode at $K = 3$. The posterior over $K$ depends on the prior, which is part of the lesson.
 
 ### 1.3 Why Carlin–Chib and product-space samplers don't suffice
 
@@ -217,7 +220,7 @@ Before Green (1995), the standard approach to trans-dimensional Bayesian computa
 
 The construction is mathematically clean and historically important, but it has two crippling costs in practice. First, every iteration updates *every* model's parameters even though only one is active, so per-iteration cost scales with the total dimension of all candidate models combined — exactly the scaling we wanted to avoid. Second, the pseudo-priors on inactive parameters have to be tuned per application to match the corresponding conditional posteriors closely enough that the categorical-variable mixing isn't catastrophically slow; this tuning is itself a model-fitting exercise, sometimes harder than the original problem. For more than three or four candidate models, Carlin–Chib is unworkable.
 
-Green (1995) keeps the disjoint-union state space $\mathcal{X}$ and constructs each dimension-changing move as a *deterministic measurable bijection on a padded common space*, with auxiliary random variables drawn only on the source side. The bijection is reversible by construction (the inverse map is the reverse move), and the trans-dimensional MH acceptance ratio that results has one new ingredient compared to fixed-dim MH: a Jacobian determinant from the change-of-variables formula on the bijection. The acceptance ratio is computationally trivial to evaluate, the move catalog is hand-engineered per problem but transparent, and the chain genuinely lives on $\mathcal{X}$ rather than on an inflated product space. RJ-MCMC subsumes Carlin–Chib and is uniformly more efficient. We mention Carlin–Chib once more, in §13's tooling notes, and otherwise leave it to the references.
+Green (1995) keeps the disjoint-union state space $\mathcal{X}$ and constructs each dimension-changing move as a *deterministic measurable bijection on a padded common space*, with auxiliary random variables drawn only on the source side. The bijection is reversible by construction (the inverse map is the reverse move), and the trans-dimensional MH acceptance ratio that results has one new ingredient compared to fixed-dim MH: a Jacobian determinant from the change-of-variables formula on the bijection. The acceptance ratio is computationally trivial to evaluate, the move catalog is hand-engineered per problem but transparent, and the chain genuinely lives on $\mathcal{X}$ rather than on an inflated product space. RJ-MCMC subsumes Carlin–Chib, and because it never carries inactive models' parameters, its per-iteration cost scales with the current model's dimension rather than with the total over all candidates. We mention Carlin–Chib once more, in §13's tooling notes, and otherwise leave it to the references.
 
 ### 1.4 What this topic discharges
 
@@ -303,9 +306,9 @@ For the mixture-order setting (§10), the analog is much simpler: $p(K) \propto 
 
 At small $p$ — say $p \leq 15$, so $|\mathcal{M}| \leq 32{,}768$ — with conjugate priors that admit closed-form marginal likelihoods, full enumeration of $\{p(\mathcal{D} \mid M_k) : M_k \in \mathcal{M}\}$ is feasible. Every posterior model probability can be computed exactly, no sampling required. §9 exploits exactly this fact: it runs the $p = 8$ variable-selection demo at a scale where the 256-model enumeration is the gold standard, and uses the enumerated posterior to validate RJ-MCMC's output. Whenever enumeration is feasible, do it — RJ-MCMC then exists to convince yourself the sampler works, not to do new computation.
 
-At $p = 30$, $|\mathcal{M}| = 2^{30} \approx 10^9$; at $p = 50$, $|\mathcal{M}| = 2^{50} \approx 10^{15}$. Even at one marginal-likelihood evaluation per microsecond — roughly an OLS fit plus a log-Gamma normalization — enumeration at $p = 30$ takes about 17 minutes and at $p = 50$ takes about 35 years. Genomic-scale variable selection routinely sits at $p$ in the thousands; enumeration is hopeless. The exponential wall is visible in Figure 2A.
+At $p = 30$, $|\mathcal{M}| = 2^{30} \approx 10^9$; at $p = 50$, $|\mathcal{M}| = 2^{50} \approx 10^{15}$. Even at one marginal-likelihood evaluation per microsecond — roughly an OLS fit plus a log-Gamma normalization — enumeration at $p = 30$ takes about 18 minutes and at $p = 50$ takes about 36 years. Genomic-scale variable selection routinely sits at $p$ in the thousands; enumeration is hopeless. The exponential wall is visible in Figure 2A.
 
-For the mixture-order problem the obstruction is different but converges to the same conclusion. Even at modest $K_{\max} = 10$, the marginal likelihood $p(\mathcal{D} \mid M_K)$ is not closed-form under the weakly informative priors Richardson–Green (1997) recommend (those priors are deliberately non-conjugate to keep the prior data-independent). Each per-$K$ evidence then requires its own numerical-integration job — bridge sampling, AIS, SMC, or nested sampling — which is itself a substantial sampler-tuning exercise. Running 10 separate evidence estimators to compare 10 candidate $K$ values is wasteful when a single RJ-MCMC run on the trans-dimensional space estimates all 10 posterior probabilities simultaneously, with computation shared across model orders via the split/merge move catalog (§10).
+For the mixture-order problem the obstruction is different but converges to the same conclusion. Even at modest $K_{\max} = 10$, the marginal likelihood $p(\mathcal{D} \mid M_K)$ is not closed-form under the weakly informative priors Richardson–Green (1997) recommend. Those priors are only conditionally conjugate: given the component allocations they yield the closed-form Gibbs conditionals of §8.3, with hyperparameters set from the data range (§10.1), but the marginal likelihood still sums over all $K^n$ allocations of the observations. Each per-$K$ evidence then requires its own numerical-integration job — bridge sampling, AIS, SMC, or nested sampling — which is itself a substantial sampler-tuning exercise. Running 10 separate evidence estimators to compare 10 candidate $K$ values is wasteful when a single RJ-MCMC run on the trans-dimensional space estimates all 10 posterior probabilities simultaneously, with computation shared across model orders via the split/merge move catalog (§10).
 
 **The RJ-MCMC bargain.** Instead of one numerical-integration job per model, *one* sampler over the trans-dimensional space that visits each model in proportion to its posterior probability. The acceptance ratio handles the per-step bookkeeping including the Jacobian determinant (§7); the time-fraction estimator handles the posterior model probabilities (§2.1). Sampler tuning is harder — auxiliary-variable proposals, move-catalog mixing, between-model jump acceptance rates — and §§8 and 11 will spend serious time on it. But the result is a single chain whose summary statistics give us *everything* the model-selection question asked for.
 
@@ -529,19 +532,19 @@ Let move $m$ have source model $k$ with parameter dimension $d_k$, target model 
 
 (ii) $q_m$ is a Borel-measurable probability density on $U_m$ with respect to Lebesgue.
 
-Then the proposal kernel — draw $u \sim q_m$, apply $T_m$ — has push-forward density on $\Theta_{k'} \times U'_m$ given by
+Let $g$ be any Lebesgue density on $\Theta_k$, and give $(\theta_k, u)$ the joint law $g(\theta_k)\, q_m(u)\, d\theta_k\, du$ (draw $\theta_k \sim g$, then $u \sim q_m$ independently). Then the push-forward of this joint law under $T_m$ has Lebesgue density $g(\theta_k)\, q_m^T(\theta_{k'}, u' \mid k, \theta_k)$ on $\Theta_{k'} \times U'_m$, where
 
 $$
-q_m^T(\theta_{k'}, u' \mid k, \theta_k) \;=\; q_m\bigl(u(\theta_k, \theta_{k'}, u')\bigr) \cdot \bigl|\det J_{T_m^{-1}}(\theta_{k'}, u')\bigr|,
+q_m^T(\theta_{k'}, u' \mid k, \theta_k) \;=\; q_m(u) \cdot \bigl|\det J_{T_m^{-1}}(\theta_{k'}, u')\bigr|,
 $$
 
-where $u(\theta_k, \theta_{k'}, u')$ is the unique source-side auxiliary value such that $T_m(\theta_k, u) = (\theta_{k'}, u')$, and $J_{T_m^{-1}}$ is the Jacobian matrix of $T_m^{-1}$. Equivalently,
+$(\theta_k, u) = T_m^{-1}(\theta_{k'}, u')$ is the unique source point mapped to $(\theta_{k'}, u')$, and $J_{T_m^{-1}}$ is the Jacobian matrix of $T_m^{-1}$. So $q_m^T$ is the factor the move applies per unit of source density. Equivalently,
 
 $$
 q_m^T(\theta_{k'}, u' \mid k, \theta_k) \;=\; \frac{q_m(u)}{\bigl|\det J_{T_m}(\theta_k, u)\bigr|}
 $$
 
-evaluated at $(\theta_k, u) = T_m^{-1}(\theta_{k'}, u')$.
+evaluated at $(\theta_k, u) = T_m^{-1}(\theta_{k'}, u')$. The density statement concerns the joint measure on $\Theta_k \times U_m$; for a single fixed $\theta_k$ with $d_k > 0$, the image $T_m(\{\theta_k\} \times U_m)$ is a $d'_m$-dimensional slice of the $(d_k + d'_m)$-dimensional target space and has no Lebesgue density there.
 
 </TheoremBlock>
 
@@ -549,7 +552,7 @@ evaluated at $(\theta_k, u) = T_m^{-1}(\theta_{k'}, u')$.
 
 Three steps.
 
-**Step 1: $T_m^{-1}$ exists and is $C^1$.** By the dimension-matching constraint, $T_m$ maps between open subsets of $\mathbb{R}^{d_k + d'_m}$. By hypothesis (i), $T_m$ is a $C^1$ diffeomorphism, so it has a well-defined $C^1$ inverse $T_m^{-1}$. The inverse function theorem (cited from `formalcalculus/change-of-variables`) gives
+**Step 1: $T_m^{-1}$ exists and is $C^1$.** By the dimension-matching constraint, $T_m$ maps between open subsets of $\mathbb{R}^{d_k + d'_m}$. By hypothesis (i), $T_m$ is a $C^1$ diffeomorphism, so it has a well-defined $C^1$ inverse $T_m^{-1}$. The inverse function theorem (cited from `formalcalculus/inverse-implicit`) gives
 
 $$
 J_{T_m^{-1}}(\theta_{k'}, u') \cdot J_{T_m}(\theta_k, u) \;=\; I_{d_k + d'_m}, \qquad (\theta_k, u) \;=\; T_m^{-1}(\theta_{k'}, u'),
@@ -557,13 +560,13 @@ $$
 
 so $\det J_{T_m^{-1}}(\theta_{k'}, u') = 1 / \det J_{T_m}(\theta_k, u)$, and both determinants are nonzero everywhere on the domain.
 
-**Step 2: The change-of-variables identity for push-forward measures.** Let $f : \Theta_{k'} \times U'_m \to \mathbb{R}$ be a bounded Borel-measurable test function. The push-forward of the measure $\delta_{\theta_k} \otimes q_m(u) \, du$ under $T_m$ is the measure $\nu$ defined by $\nu(A) = \int_{T_m^{-1}(A)} q_m(u) \, du$ for Borel $A$. Computing $\int f \, d\nu$ two ways and equating:
+**Step 2: The change-of-variables identity for push-forward measures.** Let $f : \Theta_{k'} \times U'_m \to \mathbb{R}$ be a bounded Borel-measurable test function. The push-forward of the joint measure $g(\theta_k)\, q_m(u)\, d\theta_k\, du$ under $T_m$ is the measure $\nu$ defined by $\nu(A) = \int_{T_m^{-1}(A)} g(\theta_k)\, q_m(u) \, d\theta_k \, du$ for Borel $A$. Substituting $(\theta_{k'}, u') = T_m(\theta_k, u)$, so that $d\theta_k \, du = |\det J_{T_m^{-1}}(\theta_{k'}, u')| \, d\theta_{k'} \, du'$, and computing $\int f \, d\nu$ two ways:
 
 $$
-\int_{\Theta_k \times U_m} f\bigl(T_m(\theta_k, u)\bigr) \, q_m(u) \, du \;=\; \int_{\Theta_{k'} \times U'_m} f(\theta_{k'}, u') \, q_m\bigl(u(\theta_k, \theta_{k'}, u')\bigr) \, \bigl|\det J_{T_m^{-1}}(\theta_{k'}, u')\bigr| \, d\theta_{k'} \, du'.
+\int_{\Theta_k \times U_m} f\bigl(T_m(\theta_k, u)\bigr) \, g(\theta_k)\, q_m(u) \, d\theta_k \, du \;=\; \int_{\Theta_{k'} \times U'_m} f(\theta_{k'}, u') \, g(\theta_k)\, q_m(u) \, \bigl|\det J_{T_m^{-1}}(\theta_{k'}, u')\bigr| \, d\theta_{k'} \, du',
 $$
 
-The right-hand integrand identifies the density of $\nu$ with respect to Lebesgue on the target side.
+with $(\theta_k, u) = T_m^{-1}(\theta_{k'}, u')$ on the right. The right-hand integrand identifies the density of $\nu$ with respect to Lebesgue on the target side as $g(\theta_k)\, q_m^T(\theta_{k'}, u' \mid k, \theta_k)$. This joint form is the one §7.1 uses, with $g(\theta_k) \propto \pi(k, \theta_k)\, j_m(k, \theta_k)$.
 
 **Step 3: Equivalent form via $J_{T_m}$.** Substituting $|\det J_{T_m^{-1}}| = 1/|\det J_{T_m}|$ from Step 1 gives the equivalent expression $q_m^T = q_m(u) / |\det J_{T_m}(\theta_k, u)|$.
 
@@ -874,9 +877,11 @@ $$
 |\det J_{T_m}| \;=\; \frac{w_j \, |\mu_{j_2} - \mu_{j_1}|\, \sigma_{j_1}^2 \, \sigma_{j_2}^2}{\sigma_j^2 \, u_2 \, (1 - u_2^2) \, u_3 \, (1 - u_3)}.
 $$
 
-This is the Richardson–Green 1997 §3.2 eq. (11) result. The §8 notebook code cell verifies it against a finite-difference computation of the Jacobian at the test point $(\mu_j, \sigma_j^2, w_j, u_1, u_2, u_3) = (0, 1, 1, 0.5, 0.5, 0.5)$ to machine precision: closed-form value $= 6$.
+This is the Richardson–Green 1997 §3.2 eq. (11) result. The §8 notebook code cell verifies it against a finite-difference computation of the Jacobian at the test point $(\mu_j, \sigma_j^2, w_j, u_1, u_2, u_3) = (0, 1, 1, 0.5, 0.5, 0.5)$ and the two agree to about ten significant digits, the accuracy central differences allow (not machine precision): closed-form value $= 6$.
 
 **The merge move.** Pick a pair of components $(j_1, j_2)$ adjacent in the mean-sorted ordering. Apply $T_{\bar{m}} = T_m^{-1}$ deterministically: $u_1 = w_{j_1}/(w_{j_1}+w_{j_2})$, $w_j = w_{j_1} + w_{j_2}$, $\mu_j = (w_{j_1}\mu_{j_1} + w_{j_2}\mu_{j_2})/w_j$, then $u_2$ from mean separation, $u_3$ from variance allocation, $\sigma_j^2$ from second-moment conservation.
+
+**The adjacency check.** Because merge only combines components adjacent in the mean ordering, a split whose new means $\mu_{j_1} < \mu_{j_2}$ bracket the mean of some other component has no reverse merge. Richardson–Green (1997, §3.2) therefore check, after drawing $(u_1, u_2, u_3)$, that no other $\mu$ lies in $[\mu_{j_1}, \mu_{j_2}]$, and reject the split outright if one does. This keeps the split/merge pair reversible.
 
 **The acceptance ratio for split.** With uniform random-scan move-type prior ($j_{\text{split}} = j_{\text{merge}} = 1/5$), component-selection $1/K$, merge-pair-selection $1/K$:
 
@@ -888,7 +893,7 @@ The $\log q(u_3)$ term is zero because $u_3 \sim \mathrm{Uniform}(0, 1)$ has den
 
 ### 8.3 Update moves within a model — standard MH/Gibbs reuses without modification
 
-When $k = k'$ (model fixed), the trans-dim framework collapses to fixed-dim MH (§7.3 special case 1). Any standard MH or Gibbs update of $\theta_k$ is admissible.
+When $k = k'$ (model fixed) and the move has no auxiliary variables, the trans-dim framework collapses to fixed-dim MH (§7.3 special case 1); a same-model move that passes auxiliaries through a nonlinear $T_m$ is special case 3 and keeps its Jacobian. Any standard MH or Gibbs update of $\theta_k$ that leaves $\pi(k, \cdot)$ invariant on $\Theta_k$ is admissible: it never changes $k$, so it leaves $\pi$ invariant on $\mathcal{X}$.
 
 For §9: conjugate Gaussian-Gibbs sample of $\beta_S \mid \mathcal{D}, S$ from the closed-form posterior $\mathcal{N}(\hat{\boldsymbol{\mu}}_S, \hat{\Sigma}_S)$. For §10: four Gibbs conditionals — component assignments $z_i$, weights $\boldsymbol{w}$, means $\mu_j$, variances $\sigma_j^2$ — all closed-form.
 
@@ -900,7 +905,7 @@ For §9: conjugate Gaussian-Gibbs sample of $\beta_S \mid \mathcal{D}, S$ from t
 
 §§9–10 use random scan throughout.
 
-**Boundary conditions.** At $K = 1$ (no merge available) or $K = K_{\max}$ (no split available), the move-type prior must zero out unavailable moves and renormalize. The acceptance ratio in §§8.1 and 8.2 involves both $j_m(\theta_K)$ on the source side and $j_{\bar{m}}(\theta_{K+1})$ on the target side — when $j_m$ depends on state through boundary masking, getting the per-state values right is a common implementation bug. §10's code makes the state-dependent boundary handling explicit.
+**Boundary conditions.** At $K = 1$ (no merge available) or $K = K_{\max}$ (no split available), there are two valid conventions. (a) Zero out the unavailable moves and renormalize the move-type prior. The acceptance ratio in §§8.1 and 8.2 involves both $j_m(\theta_K)$ on the source side and $j_{\bar{m}}(\theta_{K+1})$ on the target side, and with boundary masking these per-state values no longer cancel next to the boundary; getting them right is a common implementation bug. (b) Keep the move-type prior fixed and reject an unavailable move outright, so the chain stays put. Then $j_m$ is constant and cancels from every ratio. §10's code uses convention (b), with prior $1/5$ on each move (§10.4).
 
 <Figure
   src="/images/topics/reversible-jump-mcmc/fig08_move_catalog.png"
@@ -966,7 +971,7 @@ $$
 A_{\text{add}}(S \to S \cup \{j\}) \;=\; \frac{p(\mathcal{D} \mid S \cup \{j\})\, p(S \cup \{j\})}{p(\mathcal{D} \mid S)\, p(S)}.
 $$
 
-Conceptually the chain is RJ-MCMC; implementationally it's MH on $\boldsymbol{\gamma}$ with one-bit-flip proposals. Approach 1 (sample $(\boldsymbol{\gamma}, \boldsymbol{\beta}_S)$ jointly) and approach 2 (sample $\boldsymbol{\gamma}$ alone with the marginal likelihood) produce identical $\boldsymbol{\gamma}$-marginal posteriors at the same MC sample size. We use approach 2 in §9's code for efficiency.
+Conceptually the chain is RJ-MCMC; implementationally it's MH on $\boldsymbol{\gamma}$ with one-bit-flip proposals. Approach 1 (sample $(\boldsymbol{\gamma}, \boldsymbol{\beta}_S)$ jointly) and approach 2 (sample $\boldsymbol{\gamma}$ alone with the marginal likelihood) target the same $\boldsymbol{\gamma}$-marginal posterior; they differ only in Monte Carlo efficiency. We use approach 2 in §9's code for efficiency.
 
 ### 9.4 Numerical results — posterior inclusion probabilities and top-model recovery
 
@@ -1014,7 +1019,7 @@ $$
 |\det J_{T_{\text{split}}}| \;=\; \frac{w_j \, |\mu_{j_2} - \mu_{j_1}| \, \sigma_{j_1}^2 \, \sigma_{j_2}^2}{\sigma_j^2 \, u_2 (1 - u_2^2) \, u_3 (1 - u_3)}.
 $$
 
-The merge move picks an adjacent pair in the mean-sorted ordering and applies $T_{\text{split}}^{-1}$ deterministically.
+The merge move picks an adjacent pair in the mean-sorted ordering and applies $T_{\text{split}}^{-1}$ deterministically. The split must therefore pass the §8.2 adjacency check: if any other component mean falls in $[\mu_{j_1}, \mu_{j_2}]$, the split is rejected outright, since no merge could reverse it.
 
 **The acceptance ratio for split.** With uniform random-scan move-type prior:
 
@@ -1055,7 +1060,7 @@ $$
 | 5 | 0.222 |
 | 6 | 0.070 |
 
-Posterior mean $\mathbb{E}[K \mid \mathcal{D}] = 3.99$. The posterior mode lands at $K = 3$, matching Richardson–Green (1997) §6's reported result; significant mass on $K \in \{4, 5\}$ reflects the data's ambiguity between three sharp components and four blurry ones.
+Posterior mean $\mathbb{E}[K \mid \mathcal{D}] = 3.99$. The posterior mode lands at $K = 3$. This does not reproduce Richardson–Green (1997, §4.1 and Table 1), whose Galaxy posterior is more widely spread and favors $K = 5$ to $7$. Their prior differs: $K$ uniform on $\{1, \ldots, 30\}$ and a random (hierarchical) variance scale, where §10.1 fixes $\beta_\sigma$. With the variance hyperparameters fixed, their §5.1 shows the posterior over $K$ depends strongly on those values. Significant mass on $K \in \{4, 5\}$ reflects the data's ambiguity between three sharp components and four blurry ones.
 
 **Per-move acceptance rates.** Split $0.118$, merge $0.108$, birth $0.082$, death $0.091$, Gibbs $1.000$ (always accepted). All four trans-dim move rates sit in the "Goldilocks zone" of $5\%$–$50\%$ that §11.4 discusses. Between-$K$ jump rate $8.0\%$.
 
@@ -1118,9 +1123,9 @@ For the §10 Galaxy chain at the dominant $K = 3$: $382$ snapshots out of 1000 t
 
 Per-move acceptance rates flag specific tuning problems:
 
-- **$< 5\%$:** auxiliary proposals too informative; tighten.
+- **$< 5\%$:** auxiliary proposals too diffuse; tighten.
 - **$5$–$50\%$:** well-tuned.
-- **$> 60\%$:** auxiliary proposals too conservative; broaden.
+- **$> 50\%$:** auxiliary proposals too conservative; broaden.
 
 For the §10 chain, observed rates: split $0.118$, merge $0.108$, birth $0.082$, death $0.091$ — all four trans-dim moves sit in the Goldilocks zone. The Gibbs move accepts at $1.000$ by construction (closed-form conjugate updates).
 
@@ -1235,7 +1240,7 @@ RJ-MCMC's distinctive feature: it's the only sampler in the cluster that *genuin
 
 ### 13.2 RJ-MCMC vs. variational Bayes for model selection — the bias–variance trade-off
 
-**Variational Bayes for Model Selection** *(coming soon)* and RJ-MCMC answer the same question — *what is the posterior over models?* — with different methods.
+[Variational Bayes for Model Selection](/topics/variational-bayes-for-model-selection) (VBMS) and RJ-MCMC answer the same question — *what is the posterior over models?* — with different methods.
 
 **VBMS — deterministic, biased.** Fit a variational approximation $q_k(\theta_k) \in \mathcal{Q}$ to each candidate posterior, compute the **evidence lower bound** $\mathrm{ELBO}(q_k, M_k) \leq \log p(\mathcal{D} \mid M_k)$, use ELBO as the model-comparison score.
 

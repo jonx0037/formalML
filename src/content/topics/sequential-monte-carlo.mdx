@@ -337,11 +337,11 @@ The answer is *variance*. The variance of the IS estimator is controlled by the 
 
 <Figure
   src="/images/topics/sequential-monte-carlo/01_weight_degeneracy.png"
-  alt="Two panels showing weight degeneracy in one-shot importance sampling. Left: sorted normalized weights on log-log; the top few particles carry almost all the mass, with effective sample size around 10 out of 1000. Right: IS-reweighted histogram heavily concentrated near the few high-weight particles, missing the target mass."
-  caption="Figure 1. Weight degeneracy in one-shot importance sampling at N = 1000 with target N(5, 1) and proposal N(0, 1). Effective sample size collapses to roughly 10 of 1000; the top five particles carry over 80% of the normalized mass."
+  alt="Two panels showing weight degeneracy in one-shot importance sampling. Left: sorted normalized weights on log-log; the top few particles carry almost all the mass, with effective sample size around 3 out of 1000. Right: IS-reweighted histogram heavily concentrated near the few high-weight particles, missing the target mass."
+  caption="Figure 1. Weight degeneracy in one-shot importance sampling at N = 1000 with target N(5, 1) and proposal N(0, 1). Effective sample size collapses to about 3 of 1000 (ESS = 2.8 on this seed); the top five particles carry over 80% of the normalized mass."
 />
 
-We can see it numerically with $N=1000$ (Figure 1): even a five-standard-deviation gap between proposal and target leaves an effective sample size of roughly $10$ out of $1000$, with five particles carrying more than $80\%$ of the normalized mass.
+We can see it numerically with $N=1000$ (Figure 1): even a five-standard-deviation gap between proposal and target leaves an effective sample size of roughly $3$ out of $1000$, with five particles carrying more than $80\%$ of the normalized mass. That figure is typical, not a lucky seed: over repeated draws the median ESS is about $3$, and $90\%$ of runs fall between about $1$ and $10$.
 
 The **effective sample size** (ESS), defined as $\mathrm{ESS} = 1 / \sum_i (w^{(i)})^2$ on normalized weights, summarizes the damage in one number. ESS counts the number of "effective" particles — the number an iid sample from $\pi$ would need to match the IS estimator's variance. A swarm of 1000 particles with ESS $= 3$ is contributing about as much information as 3 iid samples; the other 997 are dead weight.
 
@@ -449,7 +449,7 @@ ESS, $\widehat{\mathrm{CV}}^2$, and asymptotically the chi-squared divergence ar
 <Figure
   src="/images/topics/sequential-monte-carlo/02_ess_diagnostic.png"
   alt="Two-panel ESS diagnostic: identity verification ESS = N / (1 + CV²) and ESS collapse as proposal-target gap grows."
-  caption="Figure 2. ESS as a degeneracy diagnostic. Left: ESS matches N / (1 + CV²) exactly. Right: ESS collapses from N toward 1 as the proposal mean drifts five standard deviations away from the target mean."
+  caption="Figure 2. ESS as a degeneracy diagnostic. Left: ESS matches N / (1 + CV²) exactly. Right: ESS collapses from N to a few particles, near the floor of 1, as the proposal mean drifts five standard deviations away from the target mean."
 />
 
 ### 2.3 Why a one-shot IS proposal fails on hard targets
@@ -625,7 +625,7 @@ Apply the law of total variance with stratum indicator $K = \lfloor NX \rfloor$ 
 $$
 \mathrm{Var}_{U(0,1)}[g] = \mathbb{E}_K[\mathrm{Var}_{U(K/N, (K+1)/N)}[g]] + \mathrm{Var}_K[\mathbb{E}_{U(K/N, (K+1)/N)}[g]].
 $$
-The first term multiplied by $N$ equals the stratified variance. The second term is non-negative. Hence multinomial ≥ stratified, with strict inequality unless $g$ is constant within strata.
+The first term multiplied by $N$ equals the stratified variance. The second term is non-negative. Hence multinomial ≥ stratified, with equality iff the second term vanishes, that is, iff $g$ has the same average on every stratum. (Being constant within each stratum is not enough: for $N = 2$ and $g = \mathbb{1}\{u \geq 1/2\}$ the stratified variance is $0$ and the multinomial variance is $0.5$.)
 
 The residual half is proved in Chopin and Papaspiliopoulos (2020) §9.3 and Douc, Cappé, and Moulines (2005) §4.3–§4.5.
 </TheoremBlock>
@@ -658,7 +658,7 @@ Move 3 of the skeleton — propagation — moves each particle via a $\pi_{t+1}$
 
 A Markov kernel $K: \Theta \times \Theta \to \mathbb{R}_+$ is **$\pi$-invariant** when $\int \pi(\theta) K(\theta, \theta')\, d\theta = \pi(\theta')$. Equivalently: if $X \sim \pi$ and $Y \mid X \sim K(X, \cdot)$, then $Y \sim \pi$.
 
-SMC uses MCMC kernels as *invariance-preserving mutation steps* — not as samplers in their own right. The crucial structural fact: SMC's correctness does **not** require the kernel to mix well. Even a poorly-mixing kernel is fine for SMC, as long as it's $\pi_{t+1}$-invariant. The §10 convergence theorems don't depend on kernel mixing rates; they depend only on invariance.
+SMC uses MCMC kernels as *invariance-preserving mutation steps* — not as samplers in their own right. The crucial structural fact: SMC's correctness does **not** require the kernel to mix well. Even a poorly-mixing kernel is fine for SMC, as long as it's $\pi_{t+1}$-invariant. Unbiasedness of $\widehat Z_T$ (Theorem 4) and consistency in the no-resampling case (Theorem 6) need only invariance. Mixing enters the rates: the central limit theorem (Theorem 7) assumes it, and the constants in the §10.4 concentration bound depend on it. A poorly-mixing kernel keeps the estimators correct but makes them noisier.
 
 <TheoremBlock type="lemma" number={2} title="Composition preserves invariance">
 If $K_1$ and $K_2$ are $\pi$-invariant, then $K_1 \circ K_2$ is $\pi$-invariant.
@@ -678,7 +678,7 @@ Three observations about MH within SMC: (1) we only need $\pi$ up to a normalizi
 
 ### 5.3 Choosing the kernel — RWM, IMH, Gibbs, HMC
 
-**Random-walk Metropolis (RWM).** $q(\theta' \mid \theta) = \mathcal{N}(\theta' \mid \theta, \Sigma_t)$, symmetric. Acceptance simplifies to $\alpha = \min(1, \gamma_{t+1}(\theta')/\gamma_{t+1}(\theta))$. Cheap; scales poorly in $d$. Roberts, Gelman, and Gilks (1997) give the optimal acceptance ≈ 0.234 with $\Sigma_t \sim d^{-1/2}$. The SMC discipline: $\Sigma_t = (2.38^2/d) \widehat{\mathrm{Cov}}(\pi_t^N)$, 3–10 sweeps per step.
+**Random-walk Metropolis (RWM).** $q(\theta' \mid \theta) = \mathcal{N}(\theta' \mid \theta, \Sigma_t)$, symmetric. Acceptance simplifies to $\alpha = \min(1, \gamma_{t+1}(\theta')/\gamma_{t+1}(\theta))$. Cheap; scales poorly in $d$. Roberts, Gelman, and Gilks (1997) give the optimal acceptance ≈ 0.234 with step size $\sigma \sim d^{-1/2}$, so the proposal covariance scales as $\Sigma_t \sim d^{-1}$. The SMC discipline: $\Sigma_t = (2.38^2/d) \widehat{\mathrm{Cov}}(\pi_t^N)$, 3–10 sweeps per step.
 
 **Independent Metropolis–Hastings (IMH).** $q(\theta' \mid \theta) = q(\theta')$ — the proposal doesn't depend on the current state. The standard SMC-samplers choice fits $q$ to the current cloud at every step. Cloud-fitted IMH stays high-acceptance because $q$ tracks $\pi_{t+1}$ — as long as $N$ particles can estimate a $d$-dimensional Gaussian. When $d$ is comparable to $N$ the fitted proposal is a poor match and acceptance collapses, which is why §11 uses pCN instead. **PyMC's `pm.sample_smc` default.**
 
@@ -879,7 +879,7 @@ The running normalizing-constant estimator $\widehat Z_t$ has accompanied us sin
 
 ### 8.1 The product-of-normalizers identity
 
-Define the **incremental ratio estimator** $\widehat r_t = (1/N)\sum_i \alpha_t^{(i)} = (1/N)\sum_i \gamma_{t+1}(\theta_t^{(i)})/\gamma_t(\theta_t^{(i)})$.
+Define the **incremental ratio estimator** $\widehat r_t = \sum_i w_t^{(i)} \alpha_t^{(i)} = \sum_i w_t^{(i)}\, \gamma_{t+1}(\theta_t^{(i)})/\gamma_t(\theta_t^{(i)})$, with $w_t^{(i)}$ the self-normalized weights. Right after a resample the weights are uniform and $\widehat r_t$ is the plain average $(1/N)\sum_i \alpha_t^{(i)}$.
 
 <TheoremBlock type="proposition" number={4} title="Product-of-normalizers factorization">
 Under the §3.2 algorithm,
@@ -889,7 +889,7 @@ $$
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-$\widehat Z_0 = 1$. Without resampling at step $t$: $\widehat Z_{t+1} = (1/N)\sum_i W_{t+1}^{(i)} = \widehat Z_t \cdot \widehat r_t$ (using $W_t^{(i)} \equiv \widehat Z_t$ post-resample or the self-normalized variant otherwise). With resampling: the §3.4 invariant calculation shows $\widehat Z_{t+1}$ is preserved across the resampling step. Iterating from $\widehat Z_0 = 1$ to step $T$ gives the product factorization.
+$\widehat Z_0 = 1$. Since $\sum_j W_t^{(j)} = N \widehat Z_t$, we have $W_t^{(i)} = N \widehat Z_t\, w_t^{(i)}$. Without resampling at step $t$: $\widehat Z_{t+1} = (1/N)\sum_i W_t^{(i)} \alpha_t^{(i)} = \widehat Z_t \sum_i w_t^{(i)} \alpha_t^{(i)} = \widehat Z_t \cdot \widehat r_t$. With resampling: the §3.4 invariant calculation shows $\widehat Z_{t+1}$ is preserved across the resampling step. Iterating from $\widehat Z_0 = 1$ to step $T$ gives the product factorization.
 </TheoremBlock>
 
 ### 8.2 The unbiasedness theorem
@@ -916,23 +916,30 @@ Iterating: each kernel-invariance integration converts $\gamma_s(\theta_{s-1}) K
 
 After $T-1$ iterations: $\mathbb{E}[W_T] = \int \gamma_T(\theta_{T-1})\, d\theta_{T-1} = Z_T$. Hence $\mathbb{E}[\widehat Z_T] = Z_T$.
 
-**Layer 2 — With resampling.** Induct on $t$. Base case $t = 0$ trivial. Inductive step: assume $\mathbb{E}[\widehat Z_t] = Z_t$; show $\mathbb{E}[\widehat Z_{t+1}] = Z_{t+1}$.
-
-Using Proposition 4, $\widehat Z_{t+1} = \widehat Z_t \cdot \widehat r_t$. By tower rule, $\mathbb{E}[\widehat Z_{t+1}] = \mathbb{E}[\widehat Z_t \cdot \mathbb{E}[\widehat r_t \mid \mathcal{F}_{t-1}]]$ where $\mathcal{F}_{t-1}$ is the $\sigma$-algebra through step $t-1$.
-
-The conditional $\mathbb{E}[\widehat r_t \mid \mathcal{F}_{t-1}]$ uses $K_t$'s $\pi_t$-invariance to integrate over the kernel propagation, and Proposition 2's offspring unbiasedness to integrate over resampling indices. After the bookkeeping (see Chopin and Papaspiliopoulos 2020 Theorem 7.4.1 for the detailed derivation):
+**Layer 2 — With resampling.** An induction on $\widehat Z_t$ alone does not close: $\widehat Z_{t+1} = \widehat Z_t \cdot \widehat r_t$ (Proposition 4), and the conditional mean of $\widehat r_t$ depends on where the particles sit, so at finite $N$ it is not $Z_{t+1}/Z_t$. The induction has to carry the whole unnormalized empirical measure
 $$
-\mathbb{E}[\widehat r_t \cdot \widehat Z_t \mid \mathcal{F}_{t-1}] = \frac{Z_{t+1}}{Z_t} \cdot \widehat Z_t.
+\gamma_t^N(\varphi) = \frac{1}{N}\sum_{i=1}^N W_t^{(i)} \varphi(\theta_t^{(i)}), \qquad \gamma_t(\varphi) = \int \gamma_t(\theta)\, \varphi(\theta)\, d\theta,
 $$
+for which $\widehat Z_t = \gamma_t^N(1)$ and $Z_t = \gamma_t(1)$. We show by induction on $t$ that $\mathbb{E}[\gamma_t^N(\varphi)] = \gamma_t(\varphi)$ for every nonnegative measurable $\varphi$, and take $\varphi \equiv 1$ at the end.
 
-Iterating: $\mathbb{E}[\widehat Z_{t+1}] = (Z_{t+1}/Z_t) \cdot \mathbb{E}[\widehat Z_t] = (Z_{t+1}/Z_t) \cdot Z_t = Z_{t+1}$.
+*Base case.* $W_0^{(i)} = 1$ and $\theta_0^{(i)} \sim \pi_0 = \gamma_0$, so $\mathbb{E}[\gamma_0^N(\varphi)] = \gamma_0(\varphi)$.
+
+*Inductive step.* Let $\mathcal{F}_t$ be the $\sigma$-algebra generated by everything up to and including the step-$t$ particles and weights. Reweighting turns the measure into $(1/N)\sum_j W_t^{(j)} \alpha_t^{(j)} \delta_{\theta_t^{(j)}} = (1/N)\sum_j W_{t+1}^{(j)} \delta_{\theta_t^{(j)}}$. If resampling fires, particle $j$ gets $N_t^{(j)}$ offspring, each with weight $\bar W_{t+1}$, and Proposition 2 gives $\mathbb{E}[N_t^{(j)} \mid \mathcal{F}_t] = N w_{t+1}^{(j)}$; since $\bar W_{t+1} \cdot N w_{t+1}^{(j)} = W_{t+1}^{(j)}$, the conditional mean of the measure is unchanged. Propagation moves each offspring through $K_{t+1}$, so a parent at $\theta$ contributes $(K_{t+1}\varphi)(\theta) = \int K_{t+1}(\theta, d\theta')\, \varphi(\theta')$ in conditional expectation. Together:
+$$
+\mathbb{E}[\gamma_{t+1}^N(\varphi) \mid \mathcal{F}_t] = \frac{1}{N}\sum_j W_t^{(j)} \alpha_t^{(j)} (K_{t+1}\varphi)(\theta_t^{(j)}) = \gamma_t^N\bigl(\alpha_t \cdot K_{t+1}\varphi\bigr).
+$$
+Take expectations and apply the inductive hypothesis to the nonnegative test function $\alpha_t \cdot K_{t+1}\varphi$:
+$$
+\mathbb{E}[\gamma_{t+1}^N(\varphi)] = \int \gamma_t(\theta)\, \frac{\gamma_{t+1}(\theta)}{\gamma_t(\theta)}\, (K_{t+1}\varphi)(\theta)\, d\theta = \int \gamma_{t+1}(\theta)\, (K_{t+1}\varphi)(\theta)\, d\theta = \gamma_{t+1}(\varphi),
+$$
+where the last equality is $K_{t+1}$'s $\pi_{t+1}$-invariance multiplied through by $Z_{t+1}$. With $\varphi \equiv 1$: $\mathbb{E}[\widehat Z_{t+1}] = Z_{t+1}$.
 </TheoremBlock>
 
 <TheoremBlock type="remark" title="The rigorous Feynman–Kac framework">
-Layer 2's conditional-expectation calculation is made fully rigorous via the **Feynman–Kac path-measure formalism** of Del Moral (2004). The technical machinery — Doob's martingale theory, abstract empirical-process theory on path space — sits above this topic's assumed background; see Chopin and Papaspiliopoulos (2020) Chapter 7 and Del Moral, Doucet, and Jasra (2006) Proposition 1 for the rigorous derivation.
+Layer 2 is the unbiasedness part of the **Feynman–Kac path-measure formalism** of Del Moral (2004), which also delivers consistency and the central limit theorem (§10). The technical machinery — Doob's martingale theory, abstract empirical-process theory on path space — sits above this topic's assumed background; see Chopin and Papaspiliopoulos (2020) Chapter 7 and Del Moral, Doucet, and Jasra (2006) Proposition 1 for the rigorous derivation.
 </TheoremBlock>
 
-**Corollary.** With $\pi_0$ the prior and $\gamma_T(\theta) = p(\theta) p(y \mid \theta)$: $\mathbb{E}[\widehat Z_T] = p(y)$. This is what PyMC's `pm.sample_smc` returns as `idata.sample_stats.log_marginal_likelihood`.
+**Corollary.** With $\pi_0$ the prior and $\gamma_T(\theta) = p(\theta) p(y \mid \theta)$: $\mathbb{E}[\widehat Z_T] = p(y)$. PyMC's `pm.sample_smc` reports the logarithm of the same product estimator as `idata.sample_stats.log_marginal_likelihood`, but it chooses its temperatures adaptively (§9.4), so its $\widehat Z_T$ is consistent as $N \to \infty$ rather than exactly unbiased.
 
 ### 8.3 Variance of the log-evidence estimator and the Jensen-gap correction
 
@@ -993,25 +1000,25 @@ Practical regimes:
 ### 9.2 ESS-thresholded resampling dominates every-step resampling
 
 <TheoremBlock type="theorem" number={5} title="Resampling-variance comparison">
-Under standard SMC regularity conditions, there exists $\tau^\star \in (0, 1)$ such that
+Under standard SMC regularity conditions, and assuming the propagation contributions $V_t^{\mathrm{prop}}$ are the same under both resampling rules, there exists $\tau^\star \in (0, 1)$ such that
 $$
-\mathrm{Var}_{\tau^\star}(\widehat Z_T) \leq \mathrm{Var}_{\mathrm{every}}(\widehat Z_T) - \frac{c \cdot (T - R^\star)}{N},
+\mathrm{Var}_{\tau^\star}(\widehat Z_T) \leq \mathrm{Var}_{\mathrm{every}}(\widehat Z_T) - \frac{Z_T^2 \cdot c \cdot (T - R^\star)}{N} + O(N^{-2}),
 $$
 where $R^\star$ is the expected number of resampling events at $\tau^\star$ and $c > 0$ is a problem-dependent constant.
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-Use the §10.3 CLT-form variance decomposition (anticipated here; proved independently in §10):
+Use the §10.3 CLT-form variance decomposition (anticipated here; §10.3 proves only the no-resampling case and cites Del Moral (2004) and Chopin and Papaspiliopoulos (2020) for the resampling terms):
 $$
 \mathrm{Var}(\widehat Z_T) = \frac{Z_T^2}{N} \sum_{t=0}^{T-1} \bigl[V_t^{\mathrm{prop}} + \mathbb{1}\{\text{resample at }t\} \cdot V_t^{\mathrm{resamp}}\bigr] + O(N^{-2}).
 $$
-Under every-step resampling, the indicator $\mathbb{1}\{\text{resample at }t\}$ is always 1. Under ESS-thresholded resampling, the indicator fires only at $R^\star < T$ steps (in expectation). The propagation contribution $V_t^{\mathrm{prop}}$ is identical under both rules — kernel mixing doesn't depend on the resampling schedule.
+Under every-step resampling, the indicator $\mathbb{1}\{\text{resample at }t\}$ is always 1. Under ESS-thresholded resampling, the indicator fires only at $R^\star < T$ steps (in expectation). By the assumption in the statement, the propagation contribution $V_t^{\mathrm{prop}}$ is identical under both rules. This is a simplification: in general the resampling schedule changes the cloud the kernel acts on, and with it $V_t^{\mathrm{prop}}$.
 
 Variance difference:
 $$
 \mathrm{Var}_{\mathrm{every}}(\widehat Z_T) - \mathrm{Var}_{\tau^\star}(\widehat Z_T) = \frac{Z_T^2}{N} \sum_{t : \text{not resampled at }\tau^\star} V_t^{\mathrm{resamp}} + O(N^{-2}) \geq \frac{Z_T^2 \cdot c \cdot (T - R^\star)}{N} + O(N^{-2}),
 $$
-where $c = \min_t V_t^{\mathrm{resamp}} > 0$ is bounded below under standard regularity. When $\tau^\star < 1$ so $R^\star < T$, the RHS is strictly positive.
+where $c = \min_t V_t^{\mathrm{resamp}} > 0$ is bounded below under standard regularity. When $\tau^\star < 1$ so $R^\star < T$, the leading term is strictly positive, so the difference is positive for $N$ large enough.
 </TheoremBlock>
 
 ### 9.3 Hand-tuned vs adaptive temperature schedules
@@ -1032,7 +1039,7 @@ and bisect for $\beta_{t+1}$ such that $\mathrm{CESS}_t(\beta_{t+1}) = \tau_{\ma
 
 **Why the conditional ESS.** CESS scores only the next reweighting. The tempting alternative, the ESS of the accumulated weights $w_t^{(i)} G_t^{(i)}(\beta)$, breaks the schedule whenever $\tau_{\mathrm{adapt}} > \tau$: after the first step the accumulated ESS already sits at $\tau_{\mathrm{adapt}} N$, so it never falls below the resampling threshold $\tau N$, the weights never reset, and every later step can raise $\beta$ by almost nothing. On the §9.5 banana that rule is still at $\beta \approx 0.004$ after 100 steps. Right after a resample the weights are uniform and the two criteria agree.
 
-**Properties.** CESS is non-increasing in $\beta$: with $\delta = \beta - \beta_t$ and $\kappa$ the cumulant generating function of $\log p(y \mid \theta)$ under the weights $W_t$, $\log \mathrm{CESS}_t = \log N + 2\kappa(\delta) - \kappa(2\delta)$, whose derivative $2[\kappa'(\delta) - \kappa'(2\delta)]$ is $\le 0$ because $\kappa$ is convex. So the root is unique and bisection converges in $O(\log_2(1/\epsilon))$ steps. Path length $T$ is data-driven — the schedule stops when it can jump straight to $\beta = 1$ without CESS dropping below $\tau_{\mathrm{adapt}} N$.
+**Properties.** CESS is non-increasing in $\beta$: with $\delta = \beta - \beta_t$ and $\kappa$ the cumulant generating function of $\log p(y \mid \theta)$ under the weights $W_t$, $\log \mathrm{CESS}_t = \log N + 2\kappa(\delta) - \kappa(2\delta)$, whose derivative $2[\kappa'(\delta) - \kappa'(2\delta)]$ is $\le 0$ because $\kappa$ is convex. Bisection runs only when $\mathrm{CESS}_t(1 - \beta_t) < \tau_{\mathrm{adapt}} N < N$, which rules out a log-likelihood that is constant across the weighted particles; then $\kappa$ is strictly convex, CESS is strictly decreasing for $\delta > 0$, the root is unique, and bisection converges in $O(\log_2(1/\epsilon))$ steps. Path length $T$ is data-driven — the schedule stops when it can jump straight to $\beta = 1$ without CESS dropping below $\tau_{\mathrm{adapt}} N$.
 
 **Bisection inner loop:**
 
@@ -1220,7 +1227,7 @@ Figure 11 reports the $m = 16$ run.
 
 **The data under-determine the field.** The reference posterior mean misses the truth by an RMSE of 34.2, and SMC's by 35.0. Sixty-two points over 256 cells leave most of each cell's intensity to the prior. Both posteriors put their strongest cell at (0.41, 0.72), two cells to the right of the true peak at (0.3, 0.7), and both pull the highest-intensity cell down (78.2 for SMC, 74.9 for the reference, against a truth of 175.0) and the lowest-intensity cell up (113.9 and 113.1, against 44.4). That gap belongs to the posterior, not to the sampler: an exact sampler shows the same gap.
 
-**The evidence comes with it.** The run returns $\log \widehat Z_T = 182.79$ for the likelihood as coded, which drops the data-only constant $\sum_k (y_k \log A - \log y_k!)$; restoring it gives $\log \widehat p(\mathbf{y}) = -163.09$. Theorem 4 makes $\widehat Z_T$ unbiased whatever the kernel's mixing, but its variance depends on the cloud tracking each $\pi_t$; the agreement with the reference checks that tracking at the final target.
+**The evidence comes with it.** The run returns $\log \widehat Z_T = 182.79$ for the likelihood as coded, which drops the data-only constant $\sum_k (y_k \log A - \log y_k!)$; restoring it gives $\log \widehat p(\mathbf{y}) = -163.09$. This run picks its temperatures with the §9.4 conditional-ESS rule and retunes $\rho$ from the particles, so Theorem 4's fixed-schedule unbiasedness does not cover it: per §9.4, $\widehat Z_T$ is consistent as $N \to \infty$, not exactly unbiased at $N = 300$. Its variance depends on the cloud tracking each $\pi_t$; the agreement with the reference checks that tracking at the final target.
 
 **What it doesn't show.** We ran SMC only, so this example ranks nothing against **Riemann Manifold HMC** (covered later in this track, after Reversible-Jump MCMC) or NUTS: it measures neither ESS per second nor a competitor's posterior. Two differences need no benchmark. Only SMC of the three returns an evidence estimate as a by-product; RMHMC and NUTS need a separate estimator such as bridge sampling (Meng and Wong 1996). And because this posterior is log-concave, it cannot test the case tempering is built for — separated modes that a single local chain rarely crosses between, which annealing from the prior lets the particle cloud populate (Neal 2001; Del Moral, Doucet, and Jasra 2006). This topic's multimodal example is the bimodal Gaussian mixture of §8.4.
 
@@ -1273,7 +1280,7 @@ Particle weights on hard targets span 10+ orders of magnitude. Linear-space repr
 3. ESS in log-space: `ess = np.exp(-logsumexp(2.0 * log_w_norm))`.
 4. Cumulative $\log \widehat Z$: `log_z = logsumexp(log_w) - np.log(N)`.
 
-Failure mode this prevents: Neal's funnel target — weights span $\sim 10^{15}$ orders within 5 SMC steps; linear-space silently collapses to a single particle carrying all the mass, while log-space remains numerically well-behaved.
+Failure mode this prevents: Neal's funnel target — weights span a $\sim 10^{15}$ range (15 orders of magnitude) within 5 SMC steps; linear-space silently collapses to a single particle carrying all the mass, while log-space remains numerically well-behaved.
 
 `scipy.special.logsumexp` uses the shift-then-exp trick: $\mathrm{logsumexp}(\mathbf{x}) = \max_i x_i + \log \sum_i \exp(x_i - \max_i x_i)$.
 

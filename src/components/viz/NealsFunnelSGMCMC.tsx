@@ -14,8 +14,9 @@
 // which absorbs the local curvature into the metric.
 //
 // Three panels (matching the static figure):
-//   (a) Vanilla SGLD trajectory: stalls in the wide neck, never reaches v < -2.
-//   (b) RSGLD trajectory: covers the full funnel uniformly.
+//   (a) Vanilla SGLD trajectory: under-visits the throat below v = -2 and
+//       stops near the x-step stability limit v ≈ log(η/2).
+//   (b) RSGLD trajectory: reaches deep into the throat.
 //   (c) Marginals of v vs the true π(v) = N(0, σ_v²).
 //
 // Interactive controls:
@@ -53,7 +54,7 @@ const START: [number, number] = [2.0, 1.0];
 
 const FIGURE_PATH = '/images/topics/stochastic-gradient-mcmc/10_rsgld_funnel.png';
 const ALT =
-  'Three-panel figure of Neal\'s funnel with σ_v = 3. (a) Vanilla SGLD trajectory stalls in the wide neck and never reaches v < -2 — the small e^v scaling crushes the chain when v drops. (b) RSGLD with G⁻¹ = diag(1, e^v) covers the full funnel uniformly. (c) Marginal of v: RSGLD recovers π(v) = N(0, 9); vanilla SGLD\'s histogram is heavily biased toward v > 0.';
+  'Three-panel figure of Neal\'s funnel with σ_v = 3. (a) Vanilla SGLD trajectory under-visits the narrow throat below v = -2 and stops near the x-step stability limit. (b) RSGLD with G⁻¹ = diag(1, e^v) reaches far deeper into the throat. (c) Marginal of v against π(v) = N(0, 9): vanilla SGLD\'s histogram is too narrow and biased toward v > 0; RSGLD\'s covers the throat but recovers π(v) only roughly in a single run.';
 const CAPTION =
   'Figure 10. Riemann-manifold SGLD on Neal\'s funnel. Vanilla SGLD\'s isotropic noise cannot resolve both the wide neck (v ≈ 0) and the narrow throat (v < -2); RSGLD\'s state-dependent metric G⁻¹(v, x) = diag(1, e^v) absorbs the curvature directly. The fix is dual to PP\'s non-centered reparameterization — change the metric instead of the coordinates. Slide η to see vanilla SGLD\'s reach extend or shrink as the step size shrinks.';
 const ARIA = 'Figure 10: Interactive Neal\'s funnel with vanilla SGLD vs RSGLD';

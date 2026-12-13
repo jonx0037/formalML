@@ -92,6 +92,7 @@ export default function BridgeTheoremsExplorer() {
       const cqrGrid = cqrIntervalPI(tr.X, tr.Y, ca.X, ca.Y, grid, ALPHA);
       const Delta = new Float64Array(N_GRID);
       let meanDelta = 0;
+      let maxDelta = 0;
       for (let k = 0; k < N_GRID; k++) {
         const sg = sigmaTrue(grid[k]);
         // CQR endpoints contain conformal correction Q; back out q̂ low/high (the QR fit alone)
@@ -102,6 +103,7 @@ export default function BridgeTheoremsExplorer() {
         const dHi = Math.abs(cqrGrid.qHiTest[k] - qStarHi);
         Delta[k] = Math.max(dLo, dHi);
         meanDelta += Delta[k];
+        if (Delta[k] > maxDelta) maxDelta = Delta[k];
       }
       meanDelta /= N_GRID;
       const sigmaMin = 0.2;
@@ -109,7 +111,8 @@ export default function BridgeTheoremsExplorer() {
       const bound = new Float64Array(N_GRID);
       const gap = new Float64Array(N_GRID);
       for (let k = 0; k < N_GRID; k++) {
-        bound[k] = 4 * fMax * (Delta[k] + meanDelta);
+        // Theorem 5.1(ii): 2·f_max·(Δ_n(x) + max_i Δ_n(X_i)); the grid max stands in for the calibration max.
+        bound[k] = 2 * fMax * (Delta[k] + maxDelta);
         gap[k] = Math.abs(condCov[k] - (1 - ALPHA));
       }
       // Marginal coverage on this batch
@@ -124,6 +127,7 @@ export default function BridgeTheoremsExplorer() {
         gap: Array.from(gap),
         bound: Array.from(bound),
         meanDelta,
+        maxDelta,
         fMax,
         marginal: cov / xCloseAll.length,
         Q: r.Q,
@@ -253,9 +257,9 @@ export default function BridgeTheoremsExplorer() {
         g.append('text').attr('transform', `translate(-38, ${innerH / 2}) rotate(-90)`).attr('text-anchor', 'middle')
           .style('font-size', '11px').style('fill', 'var(--color-text-secondary)')
           .text('|cond cov − (1 − α)|');
-        // Bound line: 4 * f_max * (Δ + meanΔ)
+        // Bound line: 2 * f_max * (Δ + maxΔ)
         const xs2 = d3.range(60).map((i) => (xMax * i) / 59);
-        const bound = xs2.map((x) => 4 * result.fMax * (x + result.meanDelta));
+        const bound = xs2.map((x) => 2 * result.fMax * (x + result.maxDelta));
         g.append('path').datum(xs2.map((x, i) => [x, bound[i]] as [number, number]))
           .attr('d', d3.line<[number, number]>().x((d) => xs(d[0])).y((d) => ys(Math.min(d[1], yMax))))
           .style('fill', 'none').style('stroke', palettePI.red).style('stroke-width', 1.5).style('stroke-dasharray', '5 3');
@@ -494,6 +498,7 @@ export default function BridgeTheoremsExplorer() {
         {result.kind === 't51' && (
           <span className="text-xs text-[var(--color-text-secondary)]">
             mean Δ_n = <strong>{fmt(result.meanDelta, 3)}</strong>
+            {' · '}max Δ_n = <strong>{fmt(result.maxDelta, 3)}</strong>
             {' · '}f_max = <strong>{fmt(result.fMax, 2)}</strong>
             {' · '}marginal <strong>{fmt(result.marginal, 3)}</strong>
           </span>
@@ -502,7 +507,7 @@ export default function BridgeTheoremsExplorer() {
 
       <p className="mt-3 text-xs text-[var(--color-text-secondary)]">
         {mode === 't51' &&
-          'Theorem 5.1(ii): the CQR conditional-coverage gap at each x is bounded by 4·f_max·(Δ_n(x) + E[Δ_n]). All empirical points should sit below the dashed bound. The bound is loose by design — it has to absorb the conformalization slack.'}
+          'Theorem 5.1(ii): the CQR conditional-coverage gap at each x is bounded by 2·f_max·(Δ_n(x) + max_i Δ_n(X_i)) plus a term that vanishes as n_cal grows (the grid maximum of Δ_n stands in for the calibration maximum here). All empirical points should sit below the dashed bound. The bound is loose by design — it has to absorb the conformalization slack.'}
         {mode === 't52' &&
           'Theorem 5.2: the CQR/SC width ratio is bounded below by E[σ(X)]/σ₊ (the theory point: 1 at σ_max = 0, 0.625 at σ_max = 0.6, RE1). The exact limit is much closer to 1 — 0.94 at RE1 — because a constant-width band trades under-coverage at large |x| for over-coverage near 0. The simulated ratio (≈ 0.86–1.03 across the slider and seeds) sits near that limit, as in Figure 12.'}
         {mode === 't53' &&

@@ -91,7 +91,7 @@ function BayesianInferenceTab() {
     [0.2, 0.3, 0.5], // P(data|θ₃)
   ];
 
-  // Compute posterior via Bayes' rule (Kleisli composition)
+  // Compute posterior via Bayes' rule (conditioning; Kleisli composition gives the evidence)
   const lik = likelihoods.map((row) => row[observation]);
   const evidence = prior.reduce((s, p, i) => s + p * lik[i], 0);
   const posterior = prior.map((p, i) => (p * lik[i]) / evidence);
@@ -202,7 +202,7 @@ function BayesianInferenceTab() {
       </div>
       <svg role="img" aria-label="Monad mlexplorer visualization (panel 1 of 3)" ref={svgRef} width={cw} height={SVG_H} />
       <div style={{ padding: '8px 16px', borderTop: '1px solid #e2e8f0', fontSize: '12px', color: COLORS.muted }}>
-        <strong style={{ color: COLORS.text }}>Giry monad:</strong> Prior = Giry unit (δ), Likelihood = Kleisli arrow, Posterior = Kleisli composition (Chapman-Kolmogorov). Marginalization = Giry multiplication μ.
+        <strong style={{ color: COLORS.text }}>Giry monad:</strong> Prior = Giry element, Likelihood = Kleisli arrow, Prior predictive = Kleisli composition (Chapman-Kolmogorov). Posterior = Bayesian conditioning on the observation. Marginalization = Giry multiplication μ.
       </div>
     </div>
   );
@@ -220,7 +220,7 @@ function BackpropagationTab() {
   const y = h * h;
   const loss = (y - 10) * (y - 10);
 
-  // Gradients (chain rule = Kleisli composition in Cont monad)
+  // Gradients (chain rule = composing backpropagator continuations in reverse)
   const dL_dy = 2 * (y - 10);
   const dy_dh = 2 * h;
   const dh_dx = 3;
@@ -259,7 +259,7 @@ function BackpropagationTab() {
       {/* Gradients */}
       <div style={{ padding: '12px 16px', borderTop: '1px solid #e2e8f0', background: '#fef2f2' }}>
         <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: COLORS.backward }}>
-          Backward Pass (Kleisli composition in Cont monad)
+          Backward Pass (composing backpropagator continuations)
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '13px', fontFamily: MATH_FONT }}>
           <span style={{ color: COLORS.backward }}>∂L/∂y = {dL_dy.toFixed(2)}</span>
@@ -273,7 +273,7 @@ function BackpropagationTab() {
       </div>
 
       <div style={{ padding: '8px 16px', borderTop: '1px solid #e2e8f0', fontSize: '12px', color: COLORS.muted }}>
-        <strong style={{ color: COLORS.text }}>Continuation monad:</strong> Each layer f wraps as λk. k(f(x)). Backpropagation = Kleisli composition — the chain rule is functoriality of CPS.
+        <strong style={{ color: COLORS.text }}>Continuation monad:</strong> Wrapping f as λk. k(f(x)) alone is pure (η ∘ f) and carries no gradient. Reverse mode is CPS applied to derivatives: each layer passes back the continuation v ↦ Df(x)ᵀv, and the chain rule is functoriality of their composition.
       </div>
     </div>
   );

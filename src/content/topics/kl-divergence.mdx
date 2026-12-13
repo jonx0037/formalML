@@ -194,7 +194,9 @@ For any distributions $p$ and $q$ over the same alphabet, $D_{\mathrm{KL}}(p \| 
 <TheoremBlock type="proof">
 Since $-\log$ is a strictly convex function, Jensen's inequality gives:
 
-$$-D_{\mathrm{KL}}(p \| q) = \sum_x p(x) \log_2 \frac{q(x)}{p(x)} = \mathbb{E}_p\!\left[\log_2 \frac{q(X)}{p(X)}\right] \leq \log_2 \mathbb{E}_p\!\left[\frac{q(X)}{p(X)}\right] = \log_2 \sum_x q(x) = \log_2 1 = 0$$
+$$-D_{\mathrm{KL}}(p \| q) = \sum_{x:\, p(x) > 0} p(x) \log_2 \frac{q(x)}{p(x)} = \mathbb{E}_p\!\left[\log_2 \frac{q(X)}{p(X)}\right] \leq \log_2 \mathbb{E}_p\!\left[\frac{q(X)}{p(X)}\right] = \log_2 \sum_{x:\, p(x) > 0} q(x) \leq \log_2 1 = 0$$
+
+The expectation runs over the support of $p$ only, so it sums $q$ over that support, which can total less than $1$. (If $q(x) = 0$ for some $x$ with $p(x) > 0$, then $D_{\mathrm{KL}}(p \| q) = +\infty$ and there is nothing to prove.)
 
 Therefore $D_{\mathrm{KL}}(p \| q) \geq 0$.
 
@@ -206,7 +208,7 @@ $D_{\mathrm{KL}}(p \| q) = 0$ if and only if $p = q$ (for all $x$ where $p(x) > 
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-Equality in Jensen's inequality holds iff the random variable $q(X)/p(X)$ is constant $p$-almost surely. Since $\sum_x q(x) = \sum_x p(x) = 1$, that constant must be $1$, giving $q(x) = p(x)$ wherever $p(x) > 0$.
+Both inequalities in the proof of Proposition 2 must be equalities. Equality in Jensen's inequality holds iff the random variable $q(X)/p(X)$ is constant $p$-almost surely, say $q(x) = c\, p(x)$ wherever $p(x) > 0$. Equality in the second step requires $\sum_{x:\, p(x) > 0} q(x) = 1$, that is, $q$ puts all its mass on the support of $p$. Summing $q = c\, p$ over that support then gives $c = 1$, so $q(x) = p(x)$ wherever $p(x) > 0$, and $q(x) = 0$ elsewhere: $p = q$.
 
 $\square$
 </TheoremBlock>
@@ -258,10 +260,10 @@ def cross_entropy(p, q):
 p = np.array([0.4, 0.35, 0.15, 0.1])
 q = np.array([0.25, 0.25, 0.25, 0.25])
 
-H_p = -np.sum(p * np.log2(p))              # 1.8464 bits
+H_p = -np.sum(p * np.log2(p))              # 1.8016 bits
 H_pq = cross_entropy(p, q)                  # 2.0000 bits
-D_KL = kl_divergence(p, q)                  # 0.1536 bits
-# Verify: H_pq ≈ H_p + D_KL → 2.0000 ≈ 1.8464 + 0.1536 ✓
+D_KL = kl_divergence(p, q)                  # 0.1984 bits
+# Verify: H_pq ≈ H_p + D_KL → 2.0000 ≈ 1.8016 + 0.1984 ✓
 ```
 
 ---
@@ -320,7 +322,7 @@ $$D_f(p \| q) = \sum_{x \in \mathcal{X}} q(x)\, f\!\left(\frac{p(x)}{q(x)}\right
 with the conventions $0 \cdot f(0/0) = 0$ and $q \cdot f(p/0) = p \lim_{t \to \infty} f(t)/t$ when $q = 0$, $p > 0$.
 </TheoremBlock>
 
-The generator function $f$ determines which divergence we get. Every $f$ satisfying the conditions above — convex, with $f(1) = 0$ — produces a valid divergence that is non-negative and zero iff $p = q$.
+The generator function $f$ determines which divergence we get. Every $f$ satisfying the conditions above — convex, with $f(1) = 0$ — produces a non-negative divergence. It is zero iff $p = q$ when $f$ is, in addition, strictly convex at $1$ (Theorem 1 below); without that, $f \equiv 0$ is a counterexample, giving $D_f \equiv 0$ for every pair.
 
 The following table shows six important special cases, each recoverable by choosing the appropriate generator:
 
@@ -451,10 +453,10 @@ Pinsker's inequality provides a bridge between KL divergence and total variation
 <TheoremBlock type="theorem" number={4} title="Pinsker's Inequality">
 $$\mathrm{TV}(p, q) \leq \sqrt{\frac{1}{2} D_{\mathrm{KL}}(p \| q)}$$
 
-or equivalently, $\mathrm{TV}(p, q)^2 \leq \frac{1}{2} D_{\mathrm{KL}}(p \| q)$, with $D_{\mathrm{KL}}$ measured in nats. (With $D_{\mathrm{KL}}$ in bits the bound still holds, but its right side is inflated by a factor of $1/\ln 2 \approx 1.44$.)
+or equivalently, $\mathrm{TV}(p, q)^2 \leq \frac{1}{2} D_{\mathrm{KL}}(p \| q)$, with $D_{\mathrm{KL}}$ measured in nats. (With $D_{\mathrm{KL}}$ in bits the bound still holds but is looser: the right side of the squared form is inflated by a factor of $1/\ln 2 \approx 1.44$, and the right side of the root form by $1/\sqrt{\ln 2} \approx 1.20$.)
 </TheoremBlock>
 
-The proof involves a careful comparison of the generator functions for TV and KL via a quadratic bound on $t \log t$ near $t = 1$ (see Cover & Thomas, Ch. 11, or Tsybakov, 2009). The constant $\frac{1}{2}$ cannot be improved: for two Bernoulli distributions both close to $(\frac{1}{2}, \frac{1}{2})$, the ratio $\mathrm{TV}^2 / \frac{1}{2} D_{\mathrm{KL}}$ approaches $1$. For other nearby pairs the bound can stay loose.
+The standard proof has two steps (see Cover & Thomas, Ch. 11, or Tsybakov, 2009). First, reduce to two-point distributions: coarse-graining both $p$ and $q$ to the event $A = \{x : p(x) > q(x)\}$ and its complement preserves $\mathrm{TV}$ and, by the data processing inequality, can only decrease $D_{\mathrm{KL}}$. Second, prove the binary case by calculus: for fixed $a$, the function $g(b) = a \ln\frac{a}{b} + (1-a)\ln\frac{1-a}{1-b} - 2(a-b)^2$ vanishes at $b = a$ and has $g'(b) = (b - a)\bigl[\frac{1}{b(1-b)} - 4\bigr]$, which has the sign of $b - a$ because $b(1-b) \leq \frac{1}{4}$. So $g \geq 0$. The constant $\frac{1}{2}$ cannot be improved: for two Bernoulli distributions both close to $(\frac{1}{2}, \frac{1}{2})$, the ratio $\mathrm{TV}^2 / \frac{1}{2} D_{\mathrm{KL}}$ approaches $1$. For other nearby pairs the bound can stay loose.
 
 Pinsker's inequality is practically important: total variation has a clean interpretation (maximum probability difference over events) but is hard to work with in optimization; KL divergence has a clean optimization theory (convexity, connections to MLE) but a less transparent geometric interpretation. Pinsker's inequality lets us convert bounds between them.
 
@@ -509,7 +511,7 @@ For any fixed $T$, both objectives are lower bounds on $D_{\mathrm{KL}}(p \| q)$
 ### Connection to GANs
 
 <TheoremBlock type="remark" title="GAN as JS Minimization">
-The original GAN objective (Goodfellow et al., 2014) is the variational representation of the Jensen–Shannon divergence. The discriminator $D(x)$ plays the role of the variational function $T(x)$, and the optimal discriminator satisfies $D^*(x) = p(x)/(p(x) + q(x))$ — the density ratio between real and generated distributions.
+The original GAN objective (Goodfellow et al., 2014) is, up to an affine change, the variational representation of the Jensen–Shannon divergence. The discriminator $D(x)$ plays the role of the variational function $T(x)$, and the optimal discriminator is $D^*(x) = p(x)/(p(x) + q(x))$, a monotone function of the density ratio $p(x)/q(x)$ between real and generated distributions. At $D^*$ the GAN value is $2\,\mathrm{JS}(p \| q) - \log 4$ (in nats), so training the generator against the optimal discriminator minimizes $\mathrm{JS}$.
 
 More generally, the **f-GAN framework** (Nowozin et al., 2016) shows that any f-divergence can serve as a GAN objective: train the generator to minimize $D_f(p_{\text{real}} \| p_{\text{gen}})$ and the discriminator to maximize the variational lower bound. The choice of $f$ determines the GAN's training dynamics and mode-collapse behavior.
 </TheoremBlock>
@@ -529,13 +531,13 @@ The **Rényi divergence** of order $\alpha > 0$, $\alpha \neq 1$, from $p$ to $q
 
 $$D_\alpha(p \| q) = \frac{1}{\alpha - 1} \log \sum_{x \in \mathcal{X}} p(x)^\alpha\, q(x)^{1-\alpha}$$
 
-with the convention that $D_\alpha(p \| q) = +\infty$ if $p(x) > 0$ and $q(x) = 0$ for some $x$.
+For $\alpha > 1$ we use the convention that $D_\alpha(p \| q) = +\infty$ if $p(x) > 0$ and $q(x) = 0$ for some $x$. For $\alpha < 1$ no convention is needed: the sum is finite and is positive unless $p$ and $q$ have disjoint supports (then $D_\alpha = +\infty$).
 </TheoremBlock>
 
 The Rényi family provides a continuous spectrum of divergences. As $\alpha$ varies, we recover fundamental information-theoretic quantities:
 
 - **$\alpha \to 0$:** $-\log q(\text{supp}(p))$ — support divergence
-- **$\alpha = 1/2$:** $-2\log\sum_x \sqrt{p(x)q(x)}$ — Bhattacharyya distance
+- **$\alpha = 1/2$:** $-2\log\sum_x \sqrt{p(x)q(x)}$ — twice the Bhattacharyya distance $-\log\sum_x \sqrt{p(x)q(x)}$
 - **$\alpha \to 1$:** $D_{\mathrm{KL}}(p \| q)$ — KL divergence (by L'Hôpital)
 - **$\alpha = 2$:** $\log\sum_x p(x)^2/q(x)$ — related to $\chi^2$ divergence
 - **$\alpha \to \infty$:** $\log\max_x p(x)/q(x)$ — max-divergence

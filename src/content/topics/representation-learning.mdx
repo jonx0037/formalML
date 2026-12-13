@@ -18,9 +18,6 @@ formalstatisticsPrereqs:
   - topic: "maximum-likelihood"
     site: "formalstatistics"
     relationship: "§4.1 frames the VAE training goal as maximum-likelihood estimation of θ in the latent-variable model p_θ(x) = ∫ p_θ(x|z) p(z) dz. The Evidence Lower Bound (Theorem 4.1) is precisely a tractable surrogate for the intractable marginal likelihood. The MLE framing is also what makes the §4.5 β-VAE objective interpretable as a Lagrangian relaxation of the variational MLE problem."
-  - topic: "kullback-leibler-divergence"
-    site: "formalstatistics"
-    relationship: "The KL divergence is the central information-theoretic quantity in §4 (ELBO regularization term D_KL(q_φ || p)), §5 (mutual information as KL between joint and product distributions), and §7 (the IB Lagrangian's relationship to KL projections via the Donsker–Varadhan representation). The closed-form Gaussian-vs-Gaussian KL of §4.3 is the explicit case we work with end-to-end."
   - topic: "multivariate-distributions"
     site: "formalstatistics"
     relationship: "The §3.2 Baldi–Hornik proof uses the spectral decomposition of the multivariate covariance matrix, the Ky Fan trace-maximization principle, and the orthogonal-projector characterization of the top-d eigenspace — all standard multivariate-distributions machinery. The §4 Gaussian-conditional decoder, the §7.2 Gaussian IB closed form, and the §12.4 Gaussian-mixture sufficient-statistic calculation all live in this same toolkit."
@@ -316,6 +313,12 @@ references:
     year: 2021
     venue: "Proceedings of the 38th International Conference on Machine Learning, 12979–12990"
     url: "https://proceedings.mlr.press/v139/zimmermann21a.html"
+  - type: paper
+    authors: "von Kügelgen, J., Sharma, Y., Gresele, L., Brendel, W., Schölkopf, B., Besserve, M. & Locatello, F."
+    title: "Self-supervised learning with data augmentations provably isolates content from style"
+    year: 2021
+    venue: "Advances in Neural Information Processing Systems 34 (NeurIPS 2021)"
+    url: "https://arxiv.org/abs/2106.04619"
   - type: blog
     authors: "Bricken, T., Templeton, A., Batson, J. et al."
     title: "Towards monosemanticity: decomposing language models with dictionary learning"
@@ -518,7 +521,11 @@ Define the equivalence relation $x \sim x'$ iff the likelihood ratio $p_\theta(x
 </TheoremBlock>
 
 <TheoremBlock type="proof">
-The level sets are exactly the sets on which the parameter $\theta$ "cannot tell points apart" — i.e., where the data is informationally equivalent. A sufficient statistic must be constant on every such set (otherwise it would distinguish two informationally-equivalent points, an asymmetry that wouldn't survive the factorization). So any sufficient statistic's level sets are *unions* of these equivalence classes, which means $T$ — whose level sets *are* the equivalence classes — is a coarsening of any other sufficient statistic, i.e., minimal. Bahadur (1954) gives the full measure-theoretic argument.
+The level sets are exactly the sets on which the parameter $\theta$ "cannot tell points apart" — i.e., where the data is informationally equivalent. Two facts finish the proof.
+
+*$T$ is sufficient.* Pick a representative $x_t$ in each class $\{x : T(x) = t\}$. Then $p_\theta(x) = p_\theta(x_{T(x)}) \cdot \big[p_\theta(x) / p_\theta(x_{T(x)})\big]$, and the bracketed ratio does not depend on $\theta$ because $x \sim x_{T(x)}$. This is a Fisher–Neyman factorization $g_\theta(T(x))\, h(x)$.
+
+*$T$ is a function of every sufficient $T'$.* By the factorization theorem, $p_\theta(x) = g'_\theta(T'(x))\, h'(x)$. If $T'(x) = T'(x')$, then $p_\theta(x) / p_\theta(x') = h'(x) / h'(x')$ is $\theta$-free, so $x \sim x'$. Each level set of $T'$ therefore lies inside a single equivalence class. (The containment runs this way: a sufficient statistic need not be constant on the classes, as $T'(x) = x$ shows.) So $T$ is constant on the level sets of $T'$, which gives $T = \psi(T')$, i.e., $T$ is minimal. Bahadur (1954) gives the full measure-theoretic argument, including the support and null-set caveats.
 </TheoremBlock>
 
 **Why minimality matters for representation learning.** Pure sufficiency lets us cheat by carrying the full input around: $T(x) = x$ is trivially sufficient for any model. Minimality forces compression — it says *throw away everything that doesn't distinguish parameters*. This is the unsupervised-analog of what representation learning wants: a code $z = f_\phi(x)$ that's just rich enough for the downstream task and no richer.
@@ -567,7 +574,7 @@ $$
 R(\delta) \;=\; \mathbb{E}_{\pi}\!\left[\mathbb{E}_X\!\big[L(\theta, \delta(X))\big]\right]
 \;=\; \mathbb{E}_{\pi}\!\left[\mathbb{E}_T\!\big[\mathbb{E}\!\big[L(\theta, \delta(X)) \mid T\big]\big]\right].
 $$
-The inner conditional expectation, by sufficiency, satisfies $\mathbb{E}[L(\theta, \delta(X)) \mid T(X) = t, \theta] = \mathbb{E}[L(\theta, \delta(X)) \mid T(X) = t]$, so the conditional distribution of $\delta(X)$ given $T$ doesn't carry extra $\theta$-information. Therefore the Bayes-optimal action given $T = t$ — call it $\tilde\delta^*(t)$ — achieves the same conditional risk as the Bayes-optimal action given the full $X$, and the outer expectation matches.
+The inner conditional expectation is where sufficiency enters: the conditional law of $X$ given $T(X) = t$ is the same for every $\theta$. Hence the posterior of $\theta$ given $X = x$ depends on $x$ only through $T(x)$, and for every action $a$ we have $\mathbb{E}[L(\theta, a) \mid X] = \mathbb{E}[L(\theta, a) \mid T(X)]$. Given $T$, the extra randomness in $X$ (and so in $\delta(X)$) carries no further $\theta$-information. Therefore the Bayes-optimal action given $T = t$ — call it $\tilde\delta^*(t)$ — achieves the same conditional risk as the Bayes-optimal action given the full $X$, and the outer expectation matches.
 </TheoremBlock>
 
 **The corollary for representation learning.** A sufficient statistic $T(X)$ is a *lossless representation* for any decision problem in $\theta$'s family. In the soft / multi-task version of §2.3, an $\varepsilon$-sufficient representation $f_\phi(X)$ is approximately lossless for any task $Y$ in the family — up to an additive $O(\varepsilon)$ slack in the Bayes risk, by Pinsker-type arguments we'll formalize in §9.4 (Saunshi guarantee).
@@ -643,7 +650,7 @@ $$
 The optimal $W^*$ has $\widetilde W^* = W^* \boldsymbol\Sigma^{1/2}$ with row space spanning the top-$d$ eigenvectors of $\boldsymbol\Sigma$ — equivalently, $W^* = AV^\top$ where $V \in \mathbb{R}^{D \times d}$ stacks the top-$d$ eigenvectors and $A \in \mathrm{GL}(d)$ is any invertible matrix. The corresponding $U^* = VA^{-1}$ gives the product $U^* W^* = VV^\top$, the projector onto the top-$d$ eigenspace.
 </TheoremBlock>
 
-**Reparametrization invariance.** The product $UW$ is identified; the individual $W$ and $U$ are not. Linear autoencoders therefore can't learn "unique principal components" — they learn a rotated basis within the correct subspace. This is benign but worth knowing when interpreting the encoder weights of a trained AE.
+**Reparametrization invariance.** The product $UW$ is identified; the individual $W$ and $U$ are not. Linear autoencoders therefore can't learn "unique principal components" — they learn an arbitrary basis of the correct subspace (any $A \in \mathrm{GL}(d)$, not only a rotation). This is benign but worth knowing when interpreting the encoder weights of a trained AE.
 
 **The geometric reading.** A linear AE projects the data onto the subspace of maximum variance and discards the orthogonal complement. The recovered subspace is identical to PCA's. So PCA isn't a competitor of representation learning — it's the base case the rest of the topic generalizes.
 
@@ -667,7 +674,7 @@ with equality when $UW$ is the top-$d$ eigenprojector.
 
 This bound is a hard floor: no choice of linear $W, U$ can do better. The data "want" $d$ dimensions exactly when the spectrum of $\boldsymbol\Sigma$ has a clean knee at index $d+1$ — i.e., the bottom $D - d$ eigenvalues sum to something small. When the spectrum is flat, no linear AE compresses well.
 
-**Where nonlinearity helps.** The bottleneck inequality is *linear-AE specific*. Consider a data distribution supported on a smooth $d$-dimensional submanifold of $\mathbb{R}^D$ — say, points on a circle in $\mathbb{R}^2$ ($d = 1$, $D = 2$). The covariance has rank 2 in this case; the linear bottleneck floor is positive. But a nonlinear AE with even modest capacity can parametrize the circle by an angle and reconstruct it exactly, achieving $\mathcal{L}^* = 0$ at $d = 1$. The nonlinear AE is *off-graph* with respect to the linear-AE floor.
+**Where nonlinearity helps.** The bottleneck inequality is *linear-AE specific*. Consider a data distribution supported on a smooth $d$-dimensional submanifold of $\mathbb{R}^D$ — say, points on a circle in $\mathbb{R}^2$ ($d = 1$, $D = 2$). The covariance has rank 2 in this case; the linear bottleneck floor is positive. But a nonlinear AE with even modest capacity can parametrize the circle by an angle and drive the loss toward $0$ at $d = 1$. Exact reconstruction ($\mathcal{L}^* = 0$) needs a discontinuous encoder, since no continuous map from the circle to $\mathbb{R}$ is injective (the angle needs a branch cut); a continuous network only approaches zero loss, with the error concentrated on a shrinking arc near the cut. The nonlinear AE is *off-graph* with respect to the linear-AE floor.
 
 **Where nonlinearity doesn't help as much as you'd think.** In practice, deep AEs on natural data (images, text embeddings) underperform their theoretical nonlinear ceiling because (a) the manifold hypothesis is approximate, not exact — there's always noise off the manifold; (b) optimization is hard; (c) the squared-error loss is geometrically inappropriate for many natural data types. The VAE of §4 fixes (c) by switching from a deterministic squared-error decoder to a probabilistic one; §10's identifiability theorems give us a vocabulary for talking about (a).
 
@@ -856,7 +863,7 @@ Z \;=\; \boldsymbol\mu_\phi(x) \;+\; \boldsymbol\sigma_\phi(x) \odot \epsilon, \
 $$
 The encoder outputs $\boldsymbol\mu_\phi(x), \boldsymbol\sigma_\phi(x)$ — both fully differentiable in $\phi$ — and the noise $\epsilon$ is fixed at sample time, breaking the non-differentiability.
 
-**Why the variance reduction.** The reparametrization estimator uses the *pathwise* derivative — gradient flows through $f$ via $T_\phi$ — and exploits local smoothness of $f$. The score-function estimator uses only the *value* of $f$, treating it as a black box. When $f$ is smooth (as in VAE losses with neural decoders), pathwise gradients have dramatically lower variance. Empirically, the gap is one to three orders of magnitude on standard VAE benchmarks.
+**Why the variance reduction.** The reparametrization estimator uses the *pathwise* derivative — gradient flows through $f$ via $T_\phi$ — and exploits local smoothness of $f$. The score-function estimator uses only the *value* of $f$, treating it as a black box. When $f$ is smooth (as in VAE losses with neural decoders), pathwise gradients typically have much lower variance. The size of the gap depends on the model and the latent dimension; on the single example in the figure below, the per-coordinate standard deviation is roughly 3× smaller.
 
 <Figure
   src="/images/topics/representation-learning/04_reparam_variance.png"
@@ -931,7 +938,7 @@ When $f(x, x') = \text{sim}_\phi(x, x')$, the loss depends on the encoder parame
 
 The inner expression is the categorical cross-entropy of the **K-way classification problem** "which $x_j^+$ in the batch is the positive partner of $x_i$?" — with the softmax temperature absorbed into the critic. A perfect encoder makes the diagonal of the similarity matrix high and the off-diagonal entries low; the loss penalizes deviations from that pattern.
 
-**Two variants you will encounter in the wild.** (i) The "all-pairs" version treats every other batch element (both anchors and positives) as a candidate negative, giving $2K - 1$ negatives per anchor instead of $K - 1$ — this is the **NT-Xent** loss of SimCLR (Chen et al. 2020) and is what we'll use in §6. (ii) The "asymmetric" version uses separate encoders for the two views (MoCo's "query" and "key" encoders) and a queue of cached negatives. These are engineering variants of the same underlying objective.
+**Two variants you will encounter in the wild.** (i) The "all-pairs" version treats every other batch element (both anchors and positives) as a candidate negative, giving $2K - 2$ negatives per anchor ($2K - 1$ candidates, one of them the positive) instead of $K - 1$ — this is the **NT-Xent** loss of SimCLR (Chen et al. 2020) and is what we'll use in §6. (ii) The "asymmetric" version uses separate encoders for the two views (MoCo's "query" and "key" encoders) and a queue of cached negatives. These are engineering variants of the same underlying objective.
 
 <InfoNCETemperatureExplorer client:visible />
 
@@ -966,9 +973,9 @@ $$
 \mathcal{L}_{\mathrm{NCE}}^{(K)}(f^*) \;=\; \log K \;-\; I(J;\, X, Y_{1:K}).
 $$
 
-**Step 4: bound $I(J; X, Y_{1:K})$ by $I(X; X^+)$.** Under the generative model, $J$ is independent of $X$ marginally, so $I(J; X) = 0$ and $I(J; X, Y_{1:K}) = I(J; Y_{1:K} \mid X)$. The information about $J$ contained in the batch $Y_{1:K}$ given $X$ is at most the information $X$ shares with the positive $Y_J$ — formally, by the chain rule and data-processing inequality:
+**Step 4: bound $I(J; X, Y_{1:K})$ by $I(X; X^+)$.** Under the generative model, every $Y_k$ has the same marginal law whichever index holds the positive, so $Y_{1:K}$ is i.i.d. and independent of $J$; hence $I(J; Y_{1:K}) = 0$. Given $Y_J$, the anchor $X$ is independent of $J$ and of the other candidates, and $Y_J$ is a function of $(J, Y_{1:K})$, so $I(X; J, Y_{1:K}) = I(X; Y_J)$. The chain rule then gives
 $$
-I(J;\, Y_{1:K} \mid X) \;\le\; I(X;\, Y_J) \;=\; I(X;\, X^+).
+I(J;\, X, Y_{1:K}) \;=\; I(J;\, X \mid Y_{1:K}) \;\le\; I(J;\, X \mid Y_{1:K}) + I(X;\, Y_{1:K}) \;=\; I(X;\, J, Y_{1:K}) \;=\; I(X;\, Y_J) \;=\; I(X;\, X^+).
 $$
 
 **Step 5: conclude.** Combining steps 2-4,
@@ -1180,7 +1187,7 @@ Substituting $a^2 = e^{2R} - 1$ and simplifying gives the claimed parametric for
 The function $R \mapsto D(R)$ is monotone non-decreasing and concave. Its derivative at $R = 0$ is $\rho^2$ (the curve starts with slope $\rho^2$, approaching the diagonal as $|\rho| \to 1$), and its derivative at $R \to \infty$ is $0$ (the curve saturates).
 </TheoremBlock>
 
-The concavity holds in full generality (not just Gaussian) — the IB frontier is always concave because $I(T; Y)$ is a concave function of $p(t \mid x)$ for fixed $p(x, y)$, while $I(X; T)$ is convex. The slope of the frontier at any point equals $1/\beta$ at the corresponding Lagrangian solution. This is the analog of the rate-distortion curve in classical information theory.
+The concavity holds in full generality (not just Gaussian), but not because of the shape of the two objectives: for fixed $p(x, y)$, both $I(X; T)$ and $I(T; Y)$ are *convex* functions of the encoder $p(t \mid x)$. Concavity of the frontier comes from time-sharing (Witsenhausen & Wyner 1975; Gilad-Bachrach, Navot & Tishby 2003). Given two encoders, flip an independent coin $S$, use the first encoder with probability $\lambda$ and the second otherwise, and output $T' = (S, T_S)$. Because $S$ is independent of $(X, Y)$, both $I(X; T')$ and $I(T'; Y)$ are the $\lambda$-mixtures of the two encoders' values, so the achievable region is convex and its upper boundary is concave. The slope of the frontier at any point equals $1/\beta$ at the corresponding Lagrangian solution. This is the analog of the rate-distortion curve in classical information theory.
 
 <Figure
   src="/images/topics/representation-learning/09_ib_frontier.png"
@@ -1194,7 +1201,7 @@ The concavity holds in full generality (not just Gaussian) — the IB frontier i
 
 The IB Lagrangian assumes we know the task $Y$. In representation learning we typically don't — but we can substitute a *surrogate* task that the data implicitly provides.
 
-**β-VAE as IB with $Y = X$.** Set $Y = X$ in the IB Lagrangian: the task becomes "reconstruct $X$ from $T$." Then $I(T; Y) = I(T; X)$, which by the data-processing inequality is upper-bounded by $I(X; T)$ — the unconstrained IB collapses. To recover a non-trivial trade-off, we upper-bound the rate $I(X; T)$ by $\mathbb{E}_x D_{\mathrm{KL}}(q_\phi(t \mid x) \| p(t))$ and lower-bound the sufficiency $I(T; Y) = I(T; X)$ by $-\mathbb{E}_q[\log p_\theta(x \mid T)] - H(X)$. The β-VAE objective is exactly this bounded version of the IB Lagrangian with $Y = X$:
+**β-VAE as IB with $Y = X$.** Set $Y = X$ in the IB Lagrangian: the task becomes "reconstruct $X$ from $T$." Then $I(T; Y) = I(T; X)$, which by the data-processing inequality is upper-bounded by $I(X; T)$ — the unconstrained IB collapses. To recover a non-trivial trade-off, we upper-bound the rate $I(X; T)$ by $\mathbb{E}_x D_{\mathrm{KL}}(q_\phi(t \mid x) \| p(t))$ and lower-bound the sufficiency $I(T; Y) = I(T; X)$ by $H(X) + \mathbb{E}_q[\log p_\theta(x \mid T)]$. The β-VAE objective is exactly this bounded version of the IB Lagrangian with $Y = X$:
 $$
 \mathcal{L}_{\beta\text{-VAE}} \;=\; \underbrace{-\mathbb{E}_q[\log p_\theta(x \mid Z)]}_{\text{upper bound on } -I(T; X)} \;+\; \beta \cdot \underbrace{D_{\mathrm{KL}}(q_\phi \| p)}_{\text{upper bound on } I(X; T)}.
 $$
@@ -1220,7 +1227,7 @@ The visual is striking — layer-by-layer trajectories in the $(I(X; T), I(T; Y)
 **The critique.** Saxe et al. (2018) revisited the experiments with two important changes:
 
 - **Activation functions matter.** The original Shwartz-Ziv–Tishby experiments used tanh activations. With ReLUs (the modern default), the compression phase doesn't appear.
-- **The MI estimator is the issue.** Estimating $I(X; T)$ for continuous-valued layer activations requires discretization. The binning scheme Shwartz-Ziv–Tishby used conflates "tanh activations saturate near $\pm 1$" with "$I(X; T)$ decreases" — saturated activations *look* compressed under the binning estimator even when the underlying map is still injective. Goldfeld et al. (2019) confirmed this by injecting controlled noise and re-estimating MI: the compression phase disappears.
+- **The MI estimator is the issue.** Estimating $I(X; T)$ for continuous-valued layer activations requires discretization. The binning scheme Shwartz-Ziv–Tishby used conflates "tanh activations saturate near $\pm 1$" with "$I(X; T)$ decreases" — saturated activations *look* compressed under the binning estimator even when the underlying map is still injective. Goldfeld et al. (2019) made this precise. For a deterministic network $I(X; T)$ is constant or infinite, so the binning estimates were not measuring it. In networks with injected noise, where $I(X; T)$ is meaningful, they do observe compression, but it is driven by clustering of the hidden representations of same-class inputs, and the binning estimates track that clustering rather than mutual information.
 
 **Current state.** The Shwartz-Ziv–Tishby compression phase is now generally understood as an artifact of (saturating activation + binning estimator), not a feature of general deep-learning dynamics. The IB *principle* — that good representations should compress task-irrelevant information — remains widely useful as a normative framework; the IB *description* of deep learning's optimization dynamics remains contested and architecture-dependent.
 
@@ -1334,7 +1341,7 @@ CKA takes values in $[0, 1]$: $\mathrm{CKA} = 1$ iff $\mathbf{X}$ and $\mathbf{Y
 Test accuracy on an in-distribution evaluation set tells us about performance under the training distribution. Representation quality also depends on what happens when the distribution shifts. Three robustness probes structure the practical evaluation:
 
 - **Distribution shift.** Evaluate on shifted versions of the test set: ImageNet-C (corruptions: blur, noise, weather), ImageNet-R (renditions: sketch, art), WILDS (real-world domain shifts). Representation quality often degrades faster than supervised training would predict; the gap measures the encoder's generalization beyond its training-distribution comfort zone.
-- **Adversarial perturbations.** Apply small $\ell_p$-bounded perturbations $\delta$ to inputs and measure how much accuracy drops. Contrastive features tend to be *more* adversarially robust than supervised features (Hendrycks et al. 2019), which is one of the few unambiguous wins for self-supervised representation learning over supervised pre-training.
+- **Adversarial perturbations.** Apply small $\ell_p$-bounded perturbations $\delta$ to inputs and measure how much accuracy drops. Hendrycks et al. (2019) found that adding a self-supervised rotation-prediction loss to standard adversarial training gives large gains in adversarial robustness, one of the clearer robustness benefits of self-supervision. Their self-supervision was an auxiliary pretext task trained jointly with the supervised loss, not a contrastive objective.
 - **Calibration.** Do the predicted probabilities of a downstream classifier match empirical frequencies? Self-supervised encoders paired with linear classifiers tend to be better calibrated than end-to-end supervised models — the linear head doesn't have the overfitting capacity to produce overconfident predictions.
 
 For **distribution-free** uncertainty quantification on top of any representation, see formalML's [conformal-prediction](/topics/conformal-prediction) topic — split-conformal prediction gives finite-sample coverage guarantees with no distributional assumptions. This is the cleanest way to attach calibrated prediction sets to a representation-trained downstream classifier.
@@ -1355,7 +1362,7 @@ Under the latent-class setup, for any encoder $f$,
 $$
 L_{\mathrm{sup}}^{\mathrm{mean}}(f) \;\le\; \alpha \cdot L_{\mathrm{un}}(f) \;+\; \varepsilon(K, \rho),
 $$
-where $\alpha > 0$ depends on the loss class (cross-entropy vs hinge) and $\varepsilon(K, \rho)$ is an irreducible term involving the latent-class overlap structure and decreasing in the number of negatives.
+where $\alpha > 0$ depends on the loss class (cross-entropy vs hinge) and $\varepsilon(K, \rho)$ is an irreducible term driven by class collisions (a negative drawn from the anchor's own latent class). The collision probability grows with the number of negatives, so this term does not shrink as negatives are added; Saunshi et al. (2019, §6.2) show that larger negative batches can hurt for exactly this reason.
 
 **Corollary.** Linear-probe accuracy (which optimizes over all linear classifiers, not just the mean classifier) satisfies $L_{\mathrm{LP}}(f) \le L_{\mathrm{sup}}^{\mathrm{mean}}(f) \le \alpha \cdot L_{\mathrm{un}}(f) + \varepsilon$.
 </TheoremBlock>
@@ -1363,7 +1370,7 @@ where $\alpha > 0$ depends on the loss class (cross-entropy vs hinge) and $\vare
 <TheoremBlock type="proof">
 The argument has three steps; we sketch each at the level of "what makes the bound work" rather than tracking the constants — Saunshi et al. (2019, Theorems 4.1 and 4.5) give the full version.
 
-**Step 1: Express the InfoNCE loss in latent-class terms.** For a positive pair $(x, x^+) \sim D_c \otimes D_c$ and $K - 1$ negatives $x_j^- \sim D$, the InfoNCE loss decomposes (after a Jensen-style exchange of expectation and log) into a term determined entirely by the class-mean structure $\{\mu_c\}_{c=1}^K$ and the conditional distributions $\{D_c\}_{c=1}^K$, plus a negative-sampling correction that vanishes as $K$ grows.
+**Step 1: Express the InfoNCE loss in latent-class terms.** For a positive pair $(x, x^+) \sim D_c \otimes D_c$ and $K - 1$ negatives $x_j^- \sim D$, the InfoNCE loss decomposes (after a Jensen-style exchange of expectation and log) into a term determined entirely by the class-mean structure $\{\mu_c\}_{c=1}^K$ and the conditional distributions $\{D_c\}_{c=1}^K$, plus a class-collision correction from negatives that share the anchor's class (this correction does not vanish as $K$ grows).
 
 **Step 2: Bound the mean-classifier loss by the InfoNCE loss.** The mean classifier $\hat c(x) = \arg\max_c \langle f(x), \mu_c \rangle$ errs on $x \sim D_{c^*}$ exactly when there exists some $c' \neq c^*$ with $\langle f(x), \mu_{c'} \rangle \ge \langle f(x), \mu_{c^*} \rangle$. The cross-entropy loss of the mean classifier (with logits $\{\langle f(x), \mu_c \rangle\}_c$) upper-bounds the 0/1 misclassification rate by a constant factor. And the cross-entropy loss of the mean classifier coincides — up to the negative-sampling correction term — with the InfoNCE loss when $K$ is large enough to include all $K$ classes in the negative batch.
 
@@ -1431,7 +1438,7 @@ Suppose the generative model is $x = f(z) + \eta$ with $\eta$ a noise term and $
 $$
 p(z \mid u) \;=\; \prod_{j=1}^d Q_j(z_j) \exp\!\Big(\sum_{k=1}^K T_{j,k}(z_j) \lambda_{j,k}(u) - A_j(\lambda_j(u))\Big),
 $$
-where the sufficient-statistic vectors $T_{j,\cdot}$ are linearly independent across components $j$ and the function $u \mapsto \lambda(u)$ has rank at least $dK + 1$ at some point. Then $z$ is identifiable up to a permutation and a per-component affine transformation of the sufficient statistics.
+where $f$ is injective, the noise $\eta$ has a characteristic function that is nonzero almost everywhere, the $K$ sufficient statistics $T_{j,1}, \dots, T_{j,K}$ of each component $j$ are linearly independent, and there exist $dK + 1$ points $u_0, \dots, u_{dK}$ such that the $dK \times dK$ matrix $\big[\lambda(u_1) - \lambda(u_0), \dots, \lambda(u_{dK}) - \lambda(u_0)\big]$ is invertible. Then $z$ is identifiable up to an invertible affine transformation of the sufficient statistics, $T(z) = A\,\tilde T(\tilde z) + c$. Under further conditions on the sufficient statistics (Khemakhem et al. 2020, Theorems 2–3), $A$ reduces to a (block) permutation, giving identifiability up to a permutation and per-component transformations.
 </TheoremBlock>
 
 **The intuition.** Without $u$, all rotated representations look the same. With $u$, we can ask: "which rotation makes the $u$-conditional distribution simplest (e.g., factorize as a product of exponential families)?" That extra constraint pins down the rotation. The auxiliary variable is the algorithm's escape hatch from the Locatello impossibility.
@@ -1440,10 +1447,10 @@ where the sufficient-statistic vectors $T_{j,\cdot}$ are linearly independent ac
 
 ### §10.3 What contrastive learning actually identifies
 
-§5-§6 trained encoders without labels. The §10.1 impossibility seems to apply — what could contrastive methods possibly identify? The answer, due to Zimmermann, Sharma, Schneider, Bethge, Brendel (2021), "Contrastive Learning Inverts the Data Generating Process," is that contrastive methods identify representations up to the equivalence classes induced by the augmentation group.
+§5-§6 trained encoders without labels. The §10.1 impossibility seems to apply — what could contrastive methods possibly identify? The answer comes in two results from 2021. Zimmermann, Sharma, Schneider, Bethge, Brendel (2021), "Contrastive Learning Inverts the Data Generating Process," show that when the latents live on a hypersphere and positive pairs are drawn from a von Mises–Fisher conditional, an InfoNCE-optimal encoder inverts the generative process up to an orthogonal linear transformation. von Kügelgen, Sharma, Gresele, Brendel, Schölkopf, Besserve, Locatello (2021), "Self-Supervised Learning with Data Augmentations Provably Isolates Content from Style," give the content/style version: contrastive methods identify the part of the latent that the augmentations leave unchanged.
 
-<TheoremBlock type="theorem" number={10.3} title="Zimmermann et al. 2021, informal">
-Suppose the data is generated by $x = f(z, n)$ where $z$ is a "content" latent and $n$ is a "style" latent (corrupted by the augmentation). Suppose the augmentation distribution affects only $n$ and the two views $x, x^+$ share the same $z$. Then under standard regularity conditions, the InfoNCE-optimal encoder $f^*$ recovers $z$ up to a permutation and a per-component invertible transformation.
+<TheoremBlock type="theorem" number={10.3} title="von Kügelgen et al. 2021, informal">
+Suppose the data is generated by $x = f(z, n)$ where $z$ is a "content" latent and $n$ is a "style" latent (corrupted by the augmentation). Suppose the augmentation distribution affects only $n$ and the two views $x, x^+$ share the same $z$. Then under standard regularity conditions, the contrastive-optimal encoder $f^*$ recovers the content block: its output is an invertible function of $z$ alone (block-identifiability, up to an invertible transformation of the content block).
 </TheoremBlock>
 
 *Interpretation.* The contrastive loss can only "see" features that are *invariant* across positive pairs — i.e., features of the content latent $z$, not the style latent $n$. Since the positive-pair distribution shares the same $z$, the contrastive optimum learns to extract $z$. Style features are discarded by construction.
@@ -1455,7 +1462,7 @@ This is a sharper version of the §6.2 projection-head observation — the encod
 - **Alignment** is the **invariance** axis: it pushes positive pairs toward each other, enforcing invariance to the augmentation. The identifiability content: alignment ensures that two views of the same instance map to the same representation, identifying the content latent.
 - **Uniformity** is the **covariance** axis: it pushes negative pairs apart, enforcing that the marginal latent distribution is rotation-invariant on the sphere. The identifiability content: uniformity prevents the trivial constant-output solution and ensures the recovered content latent has full support.
 
-The "what contrastive methods identify" answer is: *the content latents, up to a permutation and per-component invertible transformation*. The augmentation defines which latents count as content and which as style — and this is the inductive bias that makes the §10.1 impossibility navigable.
+The "what contrastive methods identify" answer is: *the content latents, up to an invertible transformation of the content block* (and, in Zimmermann et al.'s hypersphere setting, up to an orthogonal transformation). The augmentation defines which latents count as content and which as style — and this is the inductive bias that makes the §10.1 impossibility navigable.
 
 **The honest summary of identifiability for SSL.** Self-supervised learning is identifiable *to the extent that* the positive-pair relation encodes meaningful structure about the latents. The richer the augmentation set — the more nuisance directions it covers — the more of the content latent the contrastive optimum recovers. When the augmentation set is empty (or trivial), we're back in the §10.1 Locatello regime: nothing is identifiable, and the recovered representation depends on the random seed. The methods of §5-§8 work in practice because their augmentation priors are well-aligned with human-perceptual notions of "same object" / "same sentence" — a form of inductive bias inherited from the data scientists who chose the augmentations.
 
@@ -1528,7 +1535,7 @@ What requires PyTorch (or JAX):
 - SimCLR/BYOL/MoCo training at scale.
 - Anywhere the model has $> 10^4$ parameters and is trained with SGD for $> 100$ epochs.
 
-The notebook accompanying this topic uses the same strategy: §3.2, §3.4, §5.3, §7.2 are NumPy-only; §4 (VAE), §5.5 (contrastive trajectory), §6.2 (projection-head experiment), §12.3 (neural-collapse training) are PyTorch with 1-2 minute total CPU runtimes. The entire notebook end-to-end runs under 60 s on the target laptop.
+The notebook accompanying this topic uses the same strategy: §3.2, §3.4, §5.3, §7.2 are NumPy-only; §4 (VAE), §5.5 (contrastive trajectory), §6.2 (projection-head experiment), §12.3 (neural-collapse training) are PyTorch with 1-2 minute total CPU runtimes. The entire notebook end-to-end runs in a few minutes on the target laptop, dominated by those PyTorch sections.
 
 ---
 
@@ -1556,7 +1563,7 @@ The cleanest diagnostic for inter- vs intra-class structure is the **Fisher disc
 
 §5.5 introduced Wang–Isola's alignment-uniformity decomposition and showed that both metrics evolve monotonically during contrastive training. The §12 reading of those metrics: they're not just diagnostics of the loss decomposition — they're a *comparison axis* across SSL methods.
 
-Different SSL methods land in different regions of the $(\mathcal{L}_{\mathrm{align}}, \mathcal{L}_{\mathrm{uniform}})$ plane, but all *successful* methods converge to a region near the joint minimizer. Wang–Isola (2020) report that across SimCLR, MoCo, and BYOL trained to comparable downstream accuracy, the final $(\mathcal{L}_{\mathrm{align}}, \mathcal{L}_{\mathrm{uniform}})$ points are within $\sim 0.05$ of one another — and the methods that deliver high downstream accuracy are precisely those that achieve both metrics low simultaneously. Methods that minimize alignment while letting uniformity inflate (poorly-tuned contrastive training) or minimize uniformity while letting alignment inflate (collapsing to the constant solution) under-perform downstream.
+Different SSL methods and settings land in different regions of the $(\mathcal{L}_{\mathrm{align}}, \mathcal{L}_{\mathrm{uniform}})$ plane, and the successful ones sit near the joint minimizer. Wang–Isola (2020) trained hundreds of encoders with different objectives and hyperparameters (on STL-10, NYU-Depth-V2, ImageNet-100 and BookCorpus, including MoCo-based training) and found strong agreement between the two metrics and downstream performance: the encoders with high downstream accuracy are those that achieve both metrics low simultaneously. (Their study predates BYOL and does not evaluate it.) Methods that minimize alignment while letting uniformity inflate (poorly-tuned contrastive training) or minimize uniformity while letting alignment inflate (collapsing to the constant solution) under-perform downstream.
 
 The practical use: when comparing two SSL methods or two hyperparameter settings, plotting their $(\mathcal{L}_{\mathrm{align}}, \mathcal{L}_{\mathrm{uniform}})$ trajectories side by side is more informative than reporting only downstream accuracy. The trajectory tells you *why* one method beats another, not just *that* it does.
 
@@ -1605,9 +1612,9 @@ T(x) \;=\; \big(\langle x - \bar\mu, \Sigma^{-1} \mu_1\rangle, \ldots, \langle x
 $$
 the projections onto the class-mean directions in the $\Sigma$-Mahalanobis metric. By the Bayes-risk equivalence theorem (§2.4), $T$ is lossless for classification: a $T$-based classifier matches the Bayes-optimal $X$-based classifier in expected loss.
 
-After centering and normalization, the directions $\Sigma^{-1}\mu_k$ form a configuration in $\mathbb{R}^K$ that, for balanced classes, isotropic shared $\Sigma$, and symmetrically placed class means (equal norms and equal pairwise angles after centering), is *exactly* the simplex equiangular tight frame of NC2. The sufficient statistic of the Gaussian mixture and the supervised-trained-to-interpolation neural network arrive at the same geometric configuration — from completely different starting points.
+After centering and normalization, the directions $\Sigma^{-1}\mu_k$ form a configuration of $K$ vectors in the data space (not in $\mathbb{R}^K$; the coordinates of $T(x)$ are projections onto them) that, for balanced classes, isotropic shared $\Sigma$, and symmetrically placed class means (equal norms and equal pairwise angles after centering), is *exactly* the simplex equiangular tight frame of NC2. The sufficient statistic of the Gaussian mixture and the supervised-trained-to-interpolation neural network arrive at the same geometric configuration — from completely different starting points.
 
-**The unsupervised side: what InfoNCE recovers.** The Zimmermann et al. (2021) result of §10.3 says that the InfoNCE-optimal encoder recovers the data's "content latent" up to permutation and per-component invertible transformation. For Gaussian-mixture data with augmentation positives that share class membership (i.e., augmentations that don't cross class boundaries), the content latent *is* the class label, and the encoder's optimal representation places samples from the same class on the same sphere region. The simplex ETF arises again — this time as the maximally-spread arrangement of $K$ classes on the sphere, which both maximizes uniformity (Wang–Isola) and minimizes within-class spread (alignment).
+**The unsupervised side: what InfoNCE recovers.** The von Kügelgen et al. (2021) result of §10.3 says that the contrastive-optimal encoder recovers the data's "content latent" up to an invertible transformation of the content block. For Gaussian-mixture data with augmentation positives that share class membership (i.e., augmentations that don't cross class boundaries), the content latent *is* the class label, and the encoder's optimal representation places samples from the same class on the same sphere region. The simplex ETF arises again — this time as the maximally-spread arrangement of $K$ classes on the sphere, which both maximizes uniformity (Wang–Isola) and minimizes within-class spread (alignment).
 
 **The three-way convergence.** Classical sufficient statistics (§2), supervised neural collapse (§12.3), and InfoNCE-optimal unsupervised representations (§5, §10.3) all converge to the same geometric object: the simplex ETF of class means. They differ in *what they can identify*:
 
@@ -1629,7 +1636,7 @@ The closing section. Three things here: an honest accounting of what the topic d
 
 Four things the topic explicitly does *not* establish:
 
-1. **End-to-end theory for deep contrastive learning.** The §5 InfoNCE bound, the §9 Saunshi guarantee, and the §10.3 Zimmermann identifiability all assume idealized settings — optimal critic, latent-class structure, content/style decomposition. The gap between these assumptions and the reality of deep transformer encoders trained on web-scale data is substantial and not closed. Empirically SSL works at scale; theoretically we don't fully understand why deep ReLU networks find good critics rather than getting stuck.
+1. **End-to-end theory for deep contrastive learning.** The §5 InfoNCE bound, the §9 Saunshi guarantee, and the §10.3 contrastive identifiability results (Zimmermann et al.; von Kügelgen et al.) all assume idealized settings — optimal critic, latent-class structure, content/style decomposition. The gap between these assumptions and the reality of deep transformer encoders trained on web-scale data is substantial and not closed. Empirically SSL works at scale; theoretically we don't fully understand why deep ReLU networks find good critics rather than getting stuck.
 
 2. **Resolution of the Tishby compression-phase debate.** §7.4 presents both sides honestly. The current scholarly consensus leans toward the original claim being an artifact of tanh-activation saturation + binning MI estimators, but no single experiment has settled the question. The IB framework remains useful as a normative principle; whether deep learning dynamics actually traverse the IB curve is unresolved.
 
