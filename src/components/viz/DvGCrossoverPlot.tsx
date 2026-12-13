@@ -11,8 +11,8 @@ import { paletteNB } from './shared/naive-bayes';
 // counts d ∈ {10, 50, 200} with n_reps = 50 per (n, d) cell.
 //
 // The crossover is most visible at d = 200: LR wins at very small n where its
-// regularization-free fit hasn't yet over-parameterized, GNB takes over once
-// n ≳ d/log(d), and both converge toward the Bayes-error floor at large n.
+// regularization-free fit hasn't yet over-parameterized, GNB takes over in
+// the mid sample range, and both converge toward the Bayes-error floor at large n.
 // =============================================================================
 
 interface DvGPayload {
@@ -196,7 +196,7 @@ export default function DvGCrossoverPlot() {
       {payload && (
         <div className="text-xs opacity-75 mt-1 text-center">
           Each point averages {payload.n_reps} replicates. The crossover is most visible at d = 200,
-          where GNB's O(log d / n) rate beats LR's O(d / n) over the mid sample range (n ≈ 160–1280); LR still wins at the smallest n.
+          where GNB's smaller excess error beats LR's over the mid sample range (n ≈ 160–1280); LR still wins at the smallest n.
         </div>
       )}
     </div>

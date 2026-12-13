@@ -445,7 +445,7 @@ Suppose for a moment we parameterized $T_\phi$ as an unconstrained multilayer pe
 
 **Invertibility is not guaranteed.** A ReLU MLP can collapse multiple inputs onto the same output: any $z$ that gets an all-negative pre-activation at the first layer maps to whatever bias the next layer carries forward, and many such $z$ exist. There is no architectural reason a generic MLP should be a bijection. We could try to detect non-invertibility post hoc, but training would have no signal to keep $f$ invertible — gradient descent on log-likelihood doesn't see the invertibility constraint.
 
-**The Jacobian determinant is expensive.** Even if $f$ were invertible, computing $\det \partial f / \partial z$ for a fully connected MLP costs $O(d^3)$ — the determinant of a generic $d \times d$ matrix requires LU decomposition or the equivalent. For $d = 784$ (MNIST pixels), that's billions of multiplications per evaluation, repeated for every training point in a batch and every step of optimization. The training loop is dead before it starts.
+**The Jacobian determinant is expensive.** Even if $f$ were invertible, computing $\det \partial f / \partial z$ for a fully connected MLP costs $O(d^3)$ — the determinant of a generic $d \times d$ matrix requires LU decomposition or the equivalent. For $d = 784$ (MNIST pixels), that's hundreds of millions of multiplications per evaluation ($784^3 \approx 4.8 \times 10^8$; LU needs about $\tfrac{2}{3} d^3 \approx 3.2 \times 10^8$), repeated for every training point in a batch and every step of optimization. The training loop is dead before it starts.
 
 Flow architectures are engineered to dispatch both failures at once. The dominant trick is to constrain $\partial T / \partial z$ to be triangular (or block-triangular with simple blocks), so that the determinant is the product of the diagonal entries,
 
@@ -527,7 +527,7 @@ Three historical waypoints anchor the framework:
 
 - **Rezende and Mohamed (2015)** brought the framework into deep learning, named it "normalizing flows," and proposed *planar* and *radial* flows as the first neural-net-parameterized examples. Their use case was variational inference (§9): the family of variational posteriors that the ELBO can be optimized over is much larger if $q_\phi$ is a flow.
 
-- **Dinh, Krueger, and Bengio (2014; NICE)** and **Dinh, Sohl-Dickstein, and Bengio (2017; RealNVP)** introduced the coupling-layer construction, which made flows competitive as density estimators for high-dimensional structured data. Glow (Kingma and Dhariwal 2018) added 1×1 invertible convolutions and multi-scale architecture; MAF and IAF (Papamakarios, Pavlakou, and Murray 2017; Kingma et al. 2016) added the autoregressive variants.
+- **Dinh, Krueger, and Bengio (2015; NICE)** and **Dinh, Sohl-Dickstein, and Bengio (2017; RealNVP)** introduced the coupling-layer construction, which made flows competitive as density estimators for high-dimensional structured data. Glow (Kingma and Dhariwal 2018) added 1×1 invertible convolutions and multi-scale architecture; MAF and IAF (Papamakarios, Pavlakou, and Murray 2017; Kingma et al. 2016) added the autoregressive variants.
 
 The next two sections build the load-bearing architectures: coupling layers in §4, autoregressive flows in §5.
 
@@ -585,7 +585,7 @@ $$
 x_i = z_i + t_i(z_A) \quad\text{for } i \in B, \qquad\qquad (4.5)
 $$
 
-where $t: \mathbb{R}^{|A|} \to \mathbb{R}^{|B|}$ is an arbitrary neural network. This is **additive coupling**, introduced by Dinh, Krueger, and Bengio (2014) under the name NICE.
+where $t: \mathbb{R}^{|A|} \to \mathbb{R}^{|B|}$ is an arbitrary neural network. This is **additive coupling**, introduced by Dinh, Krueger, and Bengio (2015) under the name NICE.
 
 The Jacobian of (4.5) on the transformed block is the identity (each $z_i$ enters $x_i$ with coefficient $1$), so $\partial g/\partial z_B = I_{|B|}$ and (4.3) gives
 
@@ -645,7 +645,7 @@ $$
 \log\left\lvert \det \frac{\partial T}{\partial z} \right\rvert = \sum_{k=1}^K \sum_{i \in B^{(k)}} s^{(k)}_i\bigl(h^{(k-1)}_{A^{(k)}}\bigr), \qquad\qquad (4.11)
 $$
 
-a sum over $K \cdot d/2$ scalar outputs from the per-layer scale networks. Empirically, $K \approx 4\text{–}8$ coupling layers suffice for 2-D toy targets like 2-moons (§11); image-scale flows like Glow use $K \approx 32$ across multiple resolution scales (§6).
+a sum over $K \cdot d/2$ scalar outputs from the per-layer scale networks. Empirically, $K \approx 4\text{–}8$ coupling layers suffice for 2-D toy targets like 2-moons (§11); image-scale flows like Glow use $K = 32$ flow steps per resolution level, with $L = 3$ levels on CIFAR-10 (§6).
 
 <Figure
   src="/images/topics/normalizing-flows/04_coupling_stack_pushforward.png"
@@ -825,7 +825,7 @@ $$
 
 The log-det is a sum of $C$ scalar logs — $O(C)$ rather than $O(C^3)$. Glow's contribution is not the LU decomposition itself (which is textbook) but the *parameterization*: making $L$, $U$, $s$ the free parameters means gradient descent never has to compute the LU factorization, just track the factor matrices directly.
 
-In practice $s$ is constrained positive by reparameterizing $s = \exp(\tilde s)$ with $\tilde s \in \mathbb{R}^C$ the actual learnable parameter; then $\log|\det W| = \sum_i \tilde s_i$ trivially. Glow itself uses a sign-and-magnitude parameterization that allows negative $s$, but the magnitude-only variant is what most reimplementations adopt — simpler, and the freedom to flip channel signs is already provided by $P$ and the off-diagonal $L, U$ parameters.
+In practice $s$ is constrained positive by reparameterizing $s = \exp(\tilde s)$ with $\tilde s \in \mathbb{R}^C$ the actual learnable parameter; then $\log|\det W| = \sum_i \tilde s_i$ with no further computation. Glow itself uses a sign-and-magnitude parameterization that allows negative $s$, but the magnitude-only variant is what most reimplementations adopt — simpler, and the freedom to flip channel signs is already provided by $P$ and the off-diagonal $L, U$ parameters.
 
 For sampling, the inverse $W^{-1}$ can be computed once and cached — it's a per-layer $C \times C$ matrix that doesn't change between batches. The cost is amortized across all sample-generation calls.
 
@@ -841,7 +841,7 @@ $$
 y_{c, i, j} = \frac{x_{c, i, j} - \mu_c}{\sigma_c}, \qquad\qquad (6.5)
 $$
 
-where $\mu_c, \sigma_c \in \mathbb{R}^C$ are learnable per-channel parameters (no batch dependence at inference time). Initialization is *data-dependent*: on the first batch seen during training, $\mu_c$ and $\sigma_c$ are set to the per-channel mean and standard deviation so that the post-ActNorm activations are unit-Gaussian. After initialization, they're updated by gradient descent like any other parameter.
+where $\mu_c, \sigma_c \in \mathbb{R}^C$ are learnable per-channel parameters (no batch dependence at inference time). Initialization is *data-dependent*: on the first batch seen during training, $\mu_c$ and $\sigma_c$ are set to the per-channel mean and standard deviation so that the post-ActNorm activations are standardized (zero mean and unit variance per channel). After initialization, they're updated by gradient descent like any other parameter.
 
 The Jacobian of ActNorm is diagonal with entries $1/\sigma_c$ (repeated across all spatial positions for each channel), so
 
@@ -993,19 +993,19 @@ The universality question for flows is: given a target density $p_{\text{data}}$
 
 Two complementary results from measure-transport theory answer yes:
 
-**Existence (Bogachev, Sudakov).** For any two atomless probability measures $\mu, \nu$ on $\mathbb{R}^d$, there exists a measurable map $T: \mathbb{R}^d \to \mathbb{R}^d$ with $T_\# \mu = \nu$. If both measures are absolutely continuous with everywhere-positive densities, $T$ can be taken to be a diffeomorphism. So *some* diffeomorphism exists transporting $\mathcal{N}(0, I_d)$ to any reasonable target — the remaining question is whether our parameterized family approximates it.
+**Existence (Bogachev, Sudakov).** For any two atomless probability measures $\mu, \nu$ on $\mathbb{R}^d$, there exists a measurable map $T: \mathbb{R}^d \to \mathbb{R}^d$ with $T_\# \mu = \nu$. If both measures are absolutely continuous with smooth, everywhere-positive densities, $T$ can be taken to be a diffeomorphism. So *some* diffeomorphism exists transporting $\mathcal{N}(0, I_d)$ to any reasonable target — the remaining question is whether our parameterized family approximates it.
 
-**Constructive (Knothe–Rosenblatt rearrangement).** For any two distributions $p, q$ with everywhere-positive densities, there is a unique **triangular** transport $T$ sending $p$ to $q$. It's built dimension by dimension via conditional inverse CDFs:
+**Constructive (Knothe–Rosenblatt rearrangement).** For any two distributions $p, q$ with everywhere-positive densities, there is a unique **increasing triangular** transport $T$ sending $p$ to $q$: each $T_i$ depends only on $z_{1:i}$ and is strictly increasing in $z_i$. If both densities are also smooth, $T$ is a diffeomorphism. It's built dimension by dimension via conditional inverse CDFs:
 
 $$
 T_1(z_1) = F_{X_1}^{-1}\bigl(F_{Z_1}(z_1)\bigr), \qquad T_i(z_{1:i}) = F_{X_i \mid x_{<i} = T_{<i}(z_{<i})}^{-1}\bigl(F_{Z_i}(z_i)\bigr). \qquad\qquad (8.1)
 $$
 
-This is *literally* the autoregressive flow architecture from §5, with the optimal conditioning. So MAF and IAF, in the limit of infinite-width MLPs in each conditional, can exactly represent the Knothe–Rosenblatt map and hence approximate any target density.
+This has the structure of the autoregressive flows from §5: coordinate $i$ is produced by a scalar map of $z_i$ conditioned on the earlier coordinates. The scalar map is where the two differ. Each Knothe–Rosenblatt component $T_i$ is a generally nonlinear increasing function of $z_i$, while MAF and IAF update $z_i$ affinely ($x_i = z_i \exp(s_i) + t_i$), so a single MAF or IAF layer on a Gaussian base makes every conditional $x_i \mid x_{<i}$ Gaussian. Exact representation of the Knothe–Rosenblatt map therefore needs a monotone, non-affine per-coordinate transformer, such as the monotone neural transformers of neural autoregressive flows or the rational-quadratic splines of §6.4. With such a transformer and conditioners flexible enough (infinite-width MLPs in the limit), an autoregressive flow can represent the Knothe–Rosenblatt map exactly and hence any target with a smooth, everywhere-positive density.
 
-Coupling flows are a slight restriction (they alternate which dims are "earlier" via masks, rather than fixing a single ordering), but **Teshima et al. (2020)** prove that affine-coupling flows with sufficient depth are also dense in the space of $C^2$ diffeomorphisms on any compact subset of $\mathbb{R}^d$, under mild regularity conditions. The proof constructs a finite stack of coupling layers that approximates a given target diffeomorphism uniformly on a compact set.
+Coupling flows are a slight restriction (they alternate which dims are "earlier" via masks, rather than fixing a single ordering), but **Teshima et al. (2020)** prove that affine-coupling flows interleaved with invertible linear maps (fixed permutations suffice) are $L^p$-universal approximators of $C^2$ diffeomorphisms, under mild regularity conditions on the $s, t$ networks (ReLU MLPs qualify). For any compact set and any tolerance, some finite stack of coupling layers comes within that tolerance of the target diffeomorphism in $L^p$ norm on the set. As a corollary, affine-coupling flows are universal distributional approximators. The guarantee is in $L^p$, not uniform; the paper proves uniform (sup-norm) approximation only for coupling flows with richer monotone transformers, such as deep sigmoidal flows.
 
-What "universal" doesn't mean: it doesn't mean *any finite flow* fits *any* density. There's always an approximation error that depends on depth, width, and how well the $s, t$ MLPs can approximate the local affine coefficients of the Knothe–Rosenblatt map. The universality theorems guarantee the error goes to zero in the limit; they don't tell us how fast.
+What "universal" doesn't mean: it doesn't mean *any finite flow* fits *any* density. There's always an approximation error that depends on depth, width, and how well the $s, t$ MLPs can approximate the per-coordinate maps of the target transport. The universality theorems guarantee the error goes to zero in the limit; they don't tell us how fast.
 
 ### Depth vs width and the empirical sweet spot
 
@@ -1013,7 +1013,7 @@ For practical flow training, the question becomes: how many coupling layers $K$ 
 
 The notebook trains flows of depth $K \in \{2, 4, 6, 8, 12\}$ on the §7 bimodal target — same data sampler, same optimizer settings, same architecture except for depth, but a shorter schedule of 1500 Adam steps per depth instead of §7's 2000 — and plots the final test NLL against depth. The standard pattern emerges: NLL drops sharply from $K = 2$ to $K = 4$, then continues decreasing with diminishing returns. By $K = 6$ the gap from the (Monte Carlo) information-theoretic floor is about $0.06$ nats; by $K = 12$ it's under $0.03$. Against the closed-form floor both gaps are about $0.01$ nats smaller. The marginal benefit per extra layer flatlines.
 
-This pattern generalizes. For 2-D toys, $K = 4$–$8$ is the practical sweet spot. For 10–50-dim density estimation (UCI tabular benchmarks; Papamakarios, Pavlakou, and Murray 2017), $K = 10$–$20$. For image data at $32 \times 32$, $K = 32$ across multiple scales (Glow's published configuration). The depth scaling is roughly logarithmic in data complexity: doubling the per-dim conditional flexibility you can approximate requires roughly doubling the depth.
+This pattern generalizes. For 2-D toys, $K = 4$–$8$ is the practical sweet spot. For 10–50-dim density estimation (UCI tabular benchmarks; Papamakarios, Pavlakou, and Murray 2017), $K = 10$–$20$. For image data at $32 \times 32$, $K = 32$ steps per level across $L = 3$ levels, 96 steps in all (Glow's published CIFAR-10 configuration). The depth needed grows with data complexity: as a rough rule, doubling the per-dim conditional flexibility you can approximate requires roughly doubling the depth.
 
 Width — the hidden dim of the $s/t$ MLP — has its own diminishing-returns curve. The §7 experiment used $h = 32$; widths $h \in \{16, 32, 64, 128\}$ produce final NLLs within $\pm 0.02$ on the bimodal target. Width matters more when the conditioning network has to express complicated functions of $z_A$ (the conditional CDF of a multimodal target conditional on one of its modes, for instance) and matters less for smooth unimodal targets.
 
@@ -1176,7 +1176,7 @@ Two terms drive the gradient:
 - $U(T_\phi(\epsilon))$ — push the flow's samples toward high-density regions of $p$ (low-potential regions).
 - $-\log|\det \partial T_\phi/\partial \epsilon|$ — penalize *contracting* maps; equivalently, reward *spreading* the distribution (entropy regularization).
 
-These are in tension: the first pulls samples to the mode, the second prevents collapse. Equilibrium is the variational approximation. And **we never need to know $Z$**, the unknown normalizing constant of the target — a key advantage of VI over methods like rejection sampling that need normalized targets.
+These are in tension: the first pulls samples to the mode, the second prevents collapse. Equilibrium is the variational approximation. And **we never need to know $Z$**, the unknown normalizing constant of the target — VI shares this with MCMC and rejection sampling, and unlike rejection sampling it needs no envelope distribution that bounds the target everywhere.
 
 <Figure
   src="/images/topics/normalizing-flows/09_vi_comparison.png"
@@ -1239,7 +1239,7 @@ For $\beta = 2$:
 - $d = 10$: $O(n^{-4/14}) \approx n^{-0.29}$
 - $d = 50$: $O(n^{-4/54}) \approx n^{-0.074}$ — barely any improvement with more data
 
-This is the **curse of dimensionality** for nonparametric density estimation: the rate degrades polynomially in $d$. To halve the integrated squared error in $d = 10$ requires $\sim 2^{14/4} \approx 11\times$ more data; in $d = 50$, $\sim 2^{54/4} \approx 10^4\times$ more.
+This is the **curse of dimensionality** for nonparametric density estimation: the rate degrades polynomially in $d$. To halve the integrated squared error in $d = 10$ requires $\sim 2^{14/4} \approx 11\times$ more data; in $d = 50$, $\sim 2^{54/4} \approx 1.2 \times 10^4\times$ more.
 
 Flows trade this for a *parametric* rate. Within the representable family, $\|\hat p_\phi - p\|_{TV} = O_p(n^{-1/2})$ (squared, $n^{-1}$), independent of $d$. The catch: the approximation error of a fixed-architecture flow is a bias that doesn't shrink with $n$ — only with more flow capacity.
 
@@ -1280,7 +1280,7 @@ What flows lose: GMMs are *interpretable*. Each component has a mean and covaria
 What flows can represent that GMMs cannot:
 
 - **Smooth manifold structure** — the parabolic ridge of §9's banana is a 1-D structure in 2-D space, not a small number of components. A GMM approximating it needs many narrow components along the ridge; a flow follows the ridge with a smooth diffeomorphism.
-- **Heavy tails without artifacts** — a GMM approximating a Student-$t$ needs many components in the tails to track the slow polynomial decay; a flow on top of a Student-$t$ base captures it exactly with one layer.
+- **Heavy tails without artifacts** — a GMM approximating a Student-$t$ needs many components in the tails to track the slow polynomial decay; a flow on top of a Student-$t$ base captures it exactly with one layer. The heavy tails come from the base: a Lipschitz flow pushing forward a Gaussian base keeps Gaussian-type light tails.
 - **Correlation structure that doesn't decompose** — non-elliptical, non-mixture covariance patterns (think: the conformations of a folded protein, or the joint distribution of pixel intensities in natural images) where there's no natural cluster boundary to define a mixture component over.
 
 ### Bridge to density-ratio estimation
@@ -1417,7 +1417,7 @@ A few patterns worth noticing:
 
 What flows can't do well, or can only do at high cost:
 
-**High-dimensional expressivity bottleneck.** Despite universality theorems (§8.1), flows in practice lag GANs and diffusion on high-resolution image quality. Glow-256 produces recognizable but artifact-laden samples; SOTA GANs (StyleGAN3) and diffusion models (Imagen, Stable Diffusion) produce photorealistic output. The structural reason is plausibly the **effective receptive field**: an affine-coupling layer can only directly correlate dimensions in the same mask partition, and alternating masks propagate correlations across depth in $O(\log K)$ steps. For high-resolution images, $K = 32$ layers don't propagate enough cross-pixel correlation.
+**High-dimensional expressivity bottleneck.** Despite universality theorems (§8.1), flows in practice lag GANs and diffusion on high-resolution image quality. Glow-256 produces recognizable but artifact-laden samples; SOTA GANs (StyleGAN3) and diffusion models (Imagen, Stable Diffusion) produce photorealistic output. The structural reason is plausibly the **effective receptive field**: an affine-coupling layer updates the transformed half element-wise, with scale and shift computed from the pass-through half by a convolutional network of limited spatial reach, so one layer cannot model dependence among the transformed dimensions themselves, and dependence between distant pixels has to be built up across many alternating layers and scales. For high-resolution images, 32 steps per scale level don't propagate enough cross-pixel correlation.
 
 **Training instability at very deep stacks.** Very deep flow stacks ($K > 64$) can be hard to train stably even with all the §7.3 stability tricks. Spline flows (§6.4) help by being more expressive per layer; continuous flows (§8.4) help by being effectively continuous-depth.
 
@@ -1429,7 +1429,7 @@ What flows can't do well, or can only do at high cost:
 
 **Topological barrier (already §8.3).** Diffeomorphisms preserve topology; flows can't model genuinely discontinuous-support distributions cleanly. For data with discrete component structure (categorical mixtures, isolated submanifolds), other architectures (mixture models, hybrid VAEs with categorical latents) are structurally better.
 
-**Computational cost relative to diffusion.** While flows are faster than diffusion at *sampling time* (1 forward pass vs 100–1000 denoising steps), they're slower at *training time* for equivalent sample quality on high-resolution data. Diffusion's denoising-network parameterization is highly parameter-efficient relative to a coupling stack, so a diffusion model with the same training budget reaches better sample quality. The trade-off: pay at training time (diffusion) or at sampling time (flow).
+**Computational cost relative to diffusion.** While flows are faster than diffusion at *sampling time* (1 forward pass vs 100–1000 denoising steps), they're slower at *training time* for equivalent sample quality on high-resolution data. Diffusion's denoising-network parameterization is highly parameter-efficient relative to a coupling stack, so a diffusion model with the same training budget reaches better sample quality. The trade-off: pay at sampling time (diffusion) or at training time (flow).
 
 ### Cross-site topology
 
