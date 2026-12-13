@@ -301,7 +301,7 @@ export default function HillPlotExplorer() {
       </div>
 
       <p className="mt-3 text-xs text-[var(--color-text-secondary)]">
-        Drag the k cursor to read off the three estimator values at any k. Hill is the smoothest in the middle range — its asymptotic variance ξ²/k is the smallest of the three for typical ξ. Pickands is noisier (its asymptotic variance is roughly 5–10× Hill's at ξ ≈ 0.5) but works for any ξ ∈ ℝ. DEdH tracks Hill in the Fréchet plateau and corrects for the bias Hill exhibits at ξ ≤ 0. The dashed grey region on the right marks where 4k ≥ N — Pickands needs four nested upper-order-statistic levels and is undefined past there. The horizontal dashed line is ξ_true; in production tail-index analysis there is no ξ_true to draw, so the standard practice is to choose k from a stable plateau in the middle range and report the corresponding ξ̂.
+        Drag the k cursor to read off the three estimator values at any k. Hill is the smoothest in the middle range — its asymptotic variance ξ²/k is the smallest of the three for typical ξ. Pickands is noisier (its asymptotic variance is roughly 5–10× Hill's at ξ ≈ 0.5) but works for any ξ ∈ ℝ. DEdH tracks Hill in the Fréchet plateau and extends consistency to ξ < 0, where Hill is inconsistent. The dashed grey region on the right marks where 4k ≥ N — Pickands needs four nested upper-order-statistic levels and is undefined past there. The horizontal dashed line is ξ_true; in production tail-index analysis there is no ξ_true to draw, so the standard practice is to choose k from a stable plateau in the middle range and report the corresponding ξ̂.
       </p>
     </div>
   );

@@ -374,7 +374,7 @@ function EncoderDecoderTab() {
       <svg role="img" aria-label="Adjunction mlexplorer visualization (panel 2 of 3)" ref={svgRef} width={cw} height={SVG_H}
         style={{ display: 'block', background: 'white', borderRadius: '8px', border: `1px solid ${COLORS.node}` }} />
       <p style={{ fontSize: '12px', color: COLORS.muted, marginTop: '0.5rem' }}>
-        PCA as autoencoder: 2D→1D→2D. The unit η measures reconstruction error. A perfect autoencoder (η = id) means the adjunction is an equivalence.
+        PCA as autoencoder: 2D→1D→2D. The unit η measures reconstruction error. A perfect autoencoder makes η an isomorphism; the adjunction is an equivalence only if ε is an isomorphism too.
       </p>
     </div>
   );

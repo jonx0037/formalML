@@ -15,7 +15,7 @@ import {
 //
 // Benchmarks two depth-evaluation strategies as d grows:
 //   - projection (any d, cost O(K · n) per query)
-//   - exact halfspace, restricted to d ∈ {2, 3} per Aloupis 2006 (NP-hard at
+//   - exact halfspace, restricted to d ∈ {2, 3} per Johnson–Preparata 1978 (NP-hard at
 //     d ≥ 4)
 //
 // The exact-3D path uses an inline pair-enumeration over all $\binom{n}{2}$
@@ -180,7 +180,7 @@ export default function RuntimeScalingExplorer() {
         .style('font-size', '11px')
         .style('text-anchor', 'middle')
         .style('opacity', 0.85)
-        .text('exact: NP-hard (Aloupis 2006)');
+        .text('exact: NP-hard (Johnson–Preparata 1978)');
 
       // Axes
       g.append('g')

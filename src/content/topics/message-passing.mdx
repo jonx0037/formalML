@@ -26,7 +26,7 @@ connections:
   - topic: "graph-laplacians"
     relationship: "The GCN update rule is a first-order polynomial of the normalized Laplacian: spectral graph convolutions filter signals via the Laplacian eigendecomposition. The Fiedler vector drives spectral rewiring (FoSR), and Cheeger's inequality bounds the information bottleneck that limits message passing depth."
   - topic: "random-walks"
-    relationship: "Over-smoothing is random walk convergence: repeated application of the normalized adjacency drives features to the stationary distribution π. The spectral gap γ = 1 − λ₂(P) controls the over-smoothing rate, and the mixing time bounds from random walk theory directly predict GNN depth limits."
+    relationship: "Over-smoothing is random walk convergence: repeated application of the normalized adjacency drives features to the stationary distribution π. The spectral gap γ = 1 − λ₂(P) (the governing gap when λ₂(P) ≥ |λ_n(P)|) controls the over-smoothing rate, and the mixing time bounds from random walk theory directly predict GNN depth limits."
   - topic: "expander-graphs"
     relationship: "Expanders give O(log n) receptive fields but also O(log n) over-smoothing depth — the fundamental tradeoff. Expander-based rewiring (FoSR, SDRF) increases λ₂ to improve information flow. The Expander Mixing Lemma implies quasi-random message passing on expanders."
   - topic: "spectral-theorem"
@@ -117,7 +117,7 @@ This idea unifies the entire Graph Theory track:
 
 - **Graph Laplacians:** The GCN update rule $H^{(\ell+1)} = \sigma(\tilde{D}^{-1/2}\tilde{A}\tilde{D}^{-1/2} H^{(\ell)} W^{(\ell)})$ is one step of Laplacian smoothing on the renormalized graph. The filter is a first-order polynomial of the [normalized Laplacian](/topics/graph-laplacians).
 - **Random Walks:** Repeated message passing drives node features toward the [stationary distribution](/topics/random-walks) $\boldsymbol{\pi}$. The spectral gap $\gamma$ controls how many layers before features become indistinguishable — the over-smoothing phenomenon.
-- **Expander Graphs:** On [expanders](/topics/expander-graphs), information reaches all nodes in $O(\log n)$ layers — optimal receptive field growth. But over-smoothing also occurs in $O(\log n)$ layers. Expander-based rewiring adds long-range edges to bottlenecked graphs, importing the expansion benefits without the over-smoothing cost.
+- **Expander Graphs:** On [expanders](/topics/expander-graphs), information reaches all nodes in $O(\log n)$ layers — optimal receptive field growth. But over-smoothing also occurs in $O(\log n)$ layers. Expander-based rewiring adds long-range edges to bottlenecked graphs, importing the expansion benefits along with the faster over-smoothing that expansion brings (see the Remark on expanders below).
 
 **What this topic covers:**
 
@@ -195,7 +195,7 @@ $$\hat{\mathbf{x}} = U^T \mathbf{x}, \quad \hat{x}_k = \langle \mathbf{x}, \math
 The inverse transform recovers the signal: $\mathbf{x} = U \hat{\mathbf{x}}$.
 </TheoremBlock>
 
-The eigenvectors $\mathbf{u}_k$ play the role of Fourier modes: $\mathbf{u}_0$ (the constant vector) is the "DC component," and higher eigenvectors oscillate more across the graph. The eigenvalue $\lambda_k$ measures the frequency — low $\lambda_k$ means smooth variation along edges, high $\lambda_k$ means rapid oscillation.
+The eigenvectors $\mathbf{u}_k$ play the role of Fourier modes: $\mathbf{u}_0 \propto D^{1/2}\mathbf{1}$ (the constant vector when the graph is regular) is the "DC component," and higher eigenvectors oscillate more across the graph. The eigenvalue $\lambda_k$ measures the frequency — low $\lambda_k$ means smooth variation along edges, high $\lambda_k$ means rapid oscillation.
 
 ### Spectral Convolution
 
@@ -220,7 +220,7 @@ where $\tilde{\lambda} = 2\lambda/\lambda_{\max} - 1$ and $T_k$ is the $k$-th Ch
 
 $$g_\theta \star \mathbf{x} \approx \sum_{k=0}^{K} \theta_k T_k(\tilde{\mathcal{L}}) \mathbf{x}$$
 
-This avoids the $O(n^2)$ eigenvector computation entirely — $T_k(\tilde{\mathcal{L}}) \mathbf{x}$ is computed via the Chebyshev recurrence $T_k(x) = 2x T_{k-1}(x) - T_{k-2}(x)$ applied to the matrix.
+This avoids the $O(n^3)$ eigendecomposition (and the dense $O(n^2)$ multiplications by $U$) entirely — $T_k(\tilde{\mathcal{L}}) \mathbf{x}$ is computed via the Chebyshev recurrence $T_k(x) = 2x T_{k-1}(x) - T_{k-2}(x)$ applied to the matrix.
 </TheoremBlock>
 
 ![Spectral filter design — low-pass, band-pass, and high-pass filters and their effect on graph signals](/images/topics/message-passing/spectral-filters.png)
@@ -244,7 +244,7 @@ $$H^{(\ell+1)} = \sigma\left(\tilde{D}^{-1/2}\tilde{A}\tilde{D}^{-1/2} H^{(\ell)
 </TheoremBlock>
 
 <TheoremBlock type="remark" title="Remark — GCN is Laplacian Smoothing">
-Applying $\tilde{D}^{-1/2}\tilde{A}\tilde{D}^{-1/2}$ to node features is equivalent to replacing each node's features with a weighted average of its own features and its neighbors'. This is a low-pass filter on the graph — it suppresses high-frequency components (large $\lambda_k$) and preserves low-frequency structure (small $\lambda_k$). This connection to the [Laplacian spectrum](/topics/graph-laplacians) is why GCN smooths features and why deep GCNs over-smooth.
+Applying $\tilde{D}^{-1/2}\tilde{A}\tilde{D}^{-1/2}$ to node features replaces each node's features with a weighted combination of its own features and its neighbors', with weights $1/\sqrt{\tilde{d}_v \tilde{d}_u}$. These weights sum to 1 only on regular graphs (on the path $P_3$ the middle row sums to about $1.15$; see Theorem 5), so it is an average only in the regular case. It acts as a low-pass filter on the graph. In the eigenbasis of the renormalized Laplacian $I - \tilde{D}^{-1/2}\tilde{A}\tilde{D}^{-1/2}$, with eigenvalues $\tilde{\lambda}_k \in [0, 2)$, the component with eigenvalue $\tilde{\lambda}_k$ is scaled by $1 - \tilde{\lambda}_k$. The smoothest component ($\tilde{\lambda} = 0$) passes unchanged, and on a connected graph every other component shrinks by the factor $|1 - \tilde{\lambda}_k| < 1$. This connection to the [Laplacian spectrum](/topics/graph-laplacians) is why GCN smooths features and why deep GCNs over-smooth.
 </TheoremBlock>
 
 ![GCN smoothing — repeated application of the renormalized adjacency drives node features toward uniformity](/images/topics/message-passing/gcn-smoothing.png)
@@ -261,7 +261,7 @@ The GCN layer with mean aggregation:
 
 $$\mathbf{h}_v^{(\ell+1)} = \sigma\left(W^{(\ell)} \cdot \text{MEAN}\left(\{\mathbf{h}_u^{(\ell)} : u \in \mathcal{N}(v) \cup \{v\}\}\right)\right)$$
 
-This is equivalent to the spectral derivation via the renormalized adjacency.
+This mean over $\mathcal{N}(v) \cup \{v\}$ is the random-walk normalization $\tilde{D}^{-1}\tilde{A}$, which weights each term by $1/\tilde{d}_v$. The spectral derivation uses the symmetric renormalization $\tilde{D}^{-1/2}\tilde{A}\tilde{D}^{-1/2}$, which weights neighbor $u$ by $1/\sqrt{\tilde{d}_v \tilde{d}_u}$. The two agree on regular graphs.
 
 ### GraphSAGE (Hamilton, Ying & Leskovec 2017)
 
@@ -302,13 +302,13 @@ The 1-dimensional Weisfeiler-Leman test is an iterative color refinement algorit
 <TheoremBlock type="theorem" title="Theorem 3 — MPNN ≤ 1-WL Expressiveness (Xu, Hu, Leskovec & Jegelka 2019)">
 A message passing GNN is at most as expressive as the 1-WL test: if 1-WL cannot distinguish two graphs $G_1$ and $G_2$, then no MPNN can produce different representations for them.
 
-*Proof sketch.* The MPNN update $\mathbf{h}_v^{(\ell+1)} = \psi(\mathbf{h}_v^{(\ell)}, \bigoplus_{u \in \mathcal{N}(v)} \phi(\mathbf{h}_u^{(\ell)}))$ maps the multiset of neighbor features through a permutation-invariant aggregation $\bigoplus$. If two nodes $v$ in $G_1$ and $v'$ in $G_2$ have the same 1-WL color at step $\ell$, they have the same multiset of neighbor colors, so any aggregation produces the same result. By induction, MPNNs cannot distinguish what 1-WL cannot. $\square$
+*Proof sketch.* The MPNN update $\mathbf{h}_v^{(\ell+1)} = \psi(\mathbf{h}_v^{(\ell)}, \bigoplus_{u \in \mathcal{N}(v)} \phi(\mathbf{h}_u^{(\ell)}))$ maps the multiset of neighbor features through a permutation-invariant aggregation $\bigoplus$. Assume the initial features are a function of the initial colors, $\mathbf{h}_v^{(0)} = f(c_v^{(0)})$. We show by induction on $\ell$ that, for nodes $v$ in $G_1$ and $v'$ in $G_2$, $c_v^{(\ell)} = c_{v'}^{(\ell)}$ implies $\mathbf{h}_v^{(\ell)} = \mathbf{h}_{v'}^{(\ell)}$. The base case is the assumption on $f$. For the step, suppose $c_v^{(\ell+1)} = c_{v'}^{(\ell+1)}$. Because the hash is injective, $v$ and $v'$ had the same color at step $\ell$ and the same multiset of neighbor colors at step $\ell$. By the induction hypothesis they have the same features and the same multiset of neighbor features at layer $\ell$, so the update gives $\mathbf{h}_v^{(\ell+1)} = \mathbf{h}_{v'}^{(\ell+1)}$. So the features are a function of the colors, and two graphs with the same color histogram produce the same multiset of node features and the same readout. $\square$
 </TheoremBlock>
 
 <TheoremBlock type="theorem" title="Theorem 4 — GIN Matches 1-WL">
 With injective aggregation (sum) and a sufficiently expressive update function (MLP), GIN achieves 1-WL expressiveness: it can distinguish any pair of graphs that 1-WL distinguishes.
 
-*Proof sketch.* Sum aggregation over a multiset is injective if composed with a universal function approximator (the MLP). The hash function in 1-WL is injective on multisets, and the MLP can approximate it arbitrarily well. Therefore, GIN simulates 1-WL exactly. $\square$
+*Proof sketch.* Assume the node features come from a countable set. Xu et al. show that there is then a function $f$ such that, for suitable $\varepsilon$, the map $(\mathbf{h}_v, X) \mapsto (1 + \varepsilon) f(\mathbf{h}_v) + \sum_{x \in X} f(x)$ is injective on pairs of a node feature and a bounded-size multiset $X$ of neighbor features. A GIN layer whose MLPs realize these maps (universal approximation lets an MLP model them) is therefore an injective function of the same input as the 1-WL hash, so its features refine the nodes exactly as 1-WL colors do. With enough layers and an injective readout over the multiset of final node features, GIN separates every pair of graphs that 1-WL separates. $\square$
 </TheoremBlock>
 
 ### Limitations of 1-WL
@@ -380,7 +380,7 @@ Over-smoothing occurs when the features collapse onto the dominant eigenvector o
 ### Over-Smoothing is Random Walk Convergence
 
 <TheoremBlock type="theorem" title="Theorem 6 — Over-Smoothing Rate (Li, Han & Wu 2018)">
-For a GCN without nonlinearity ($\sigma = \text{id}$) and identity weights ($W = I$), the feature matrix after $\ell$ layers is:
+For a connected graph and a GCN without nonlinearity ($\sigma = \text{id}$) and identity weights ($W = I$), the feature matrix after $\ell$ layers is:
 
 $$H^{(\ell)} = \hat{A}^\ell H^{(0)}$$
 
@@ -390,13 +390,13 @@ $$\lim_{\ell \to \infty} \hat{A}^\ell = \mathbf{v}_1 \mathbf{v}_1^T$$
 
 where $\mathbf{v}_1 \propto \tilde{D}^{1/2}\mathbf{1}$ is the eigenvector corresponding to eigenvalue 1. Each node's features therefore converge to $\sqrt{\tilde{d}_v}$ times one common vector: identical rows on a regular graph, degree-scaled rows otherwise.
 
-*Proof.* By the [spectral decomposition](/topics/spectral-theorem), $\hat{A} = \sum_{k} \mu_k \mathbf{v}_k \mathbf{v}_k^T$ where $1 = \mu_1 > |\mu_2| \geq \cdots$. Then $\hat{A}^\ell = \sum_k \mu_k^\ell \mathbf{v}_k \mathbf{v}_k^T \to \mathbf{v}_1 \mathbf{v}_1^T$ since $|\mu_k|^\ell \to 0$ for $k \geq 2$. The rate of convergence is $|\mu_2|^\ell$, and the spectral gap of [the random walk](/topics/random-walks) is $\gamma = 1 - |\mu_2|$.
+*Proof.* By the [spectral decomposition](/topics/spectral-theorem), $\hat{A} = \sum_{k} \mu_k \mathbf{v}_k \mathbf{v}_k^T$ where $1 = \mu_1 > |\mu_2| \geq \cdots$ (the strict inequality uses connectivity, and the self-loops keep every eigenvalue above $-1$). Then $\hat{A}^\ell = \sum_k \mu_k^\ell \mathbf{v}_k \mathbf{v}_k^T \to \mathbf{v}_1 \mathbf{v}_1^T$ since $|\mu_k|^\ell \to 0$ for $k \geq 2$. The rate of convergence is $|\mu_2|^\ell$, and the spectral gap of [the random walk](/topics/random-walks) is $\gamma = 1 - |\mu_2|$.
 
 The normalized Dirichlet energy $\tilde{E}(H) = \text{tr}(H^T (I - \hat{A}) H)$, which vanishes exactly on this limit, decays as $\tilde{E}(H^{(\ell)}) \leq |\mu_2|^{2\ell} \cdot \tilde{E}(H^{(0)})$, where $|\mu_2| = \max_{k \geq 2} |\mu_k|$. (The unnormalized energy of Definition 7 need not vanish on an irregular graph, because the limit rows are scaled by $\sqrt{\tilde{d}_v}$.) $\square$
 </TheoremBlock>
 
 <TheoremBlock type="corollary" title="Corollary 1 — Over-Smoothing on Expanders">
-On an [$(n, d, \lambda)$-expander](/topics/expander-graphs), the Dirichlet energy decays exponentially with rate $\lambda^2/d^2$. Over-smoothing occurs in $O(\log n)$ layers — the same $O(\log n)$ depth that provides the optimal receptive field. Expansion is a double-edged sword: it enables rapid information propagation but equally rapid feature homogenization.
+On an [$(n, d, \lambda)$-expander](/topics/expander-graphs), the normalized Dirichlet energy decays exponentially. With self-loops, $\hat{A} = (A + I)/(d + 1)$ maps an adjacency eigenvalue $\mu$ to $(\mu + 1)/(d + 1)$, so the per-layer rate is at most $\left(\frac{\lambda + 1}{d + 1}\right)^2$, which is larger than $\lambda^2/d^2$ when $\lambda < d$. The rate $\lambda^2/d^2$ applies to propagation by $A/d$ without self-loops. (On the Petersen graph, $\lambda/d = 2/3$, while $\hat{A}$ has $|\mu_2| = 1/2$.) Over-smoothing occurs in $O(\log n)$ layers — the same $O(\log n)$ depth that provides the optimal receptive field. Expansion is a double-edged sword: it enables rapid information propagation but equally rapid feature homogenization.
 </TheoremBlock>
 
 ### Measuring Over-Smoothing: MAD and Dirichlet Energy
@@ -404,7 +404,9 @@ On an [$(n, d, \lambda)$-expander](/topics/expander-graphs), the Dirichlet energ
 <TheoremBlock type="definition" title="Definition 8 — Mean Average Distance (MAD — Chen et al. 2020)">
 The Mean Average Distance of node features measures representational diversity:
 
-$$\text{MAD}(H) = \frac{1}{n(n-1)} \sum_{i \neq j} \frac{\|\mathbf{h}_i - \mathbf{h}_j\|}{\|\mathbf{h}_i\| \cdot \|\mathbf{h}_j\|}$$
+$$\text{MAD}(H) = \frac{1}{n(n-1)} \sum_{i \neq j} \left(1 - \frac{\mathbf{h}_i^T \mathbf{h}_j}{\|\mathbf{h}_i\| \cdot \|\mathbf{h}_j\|}\right)$$
+
+This is the average cosine distance between node features, taken over all node pairs. (Chen et al. average only the nonzero distances, row by row and then over rows, and can restrict to a mask of target node pairs; the global version uses all pairs.) Cosine distance ignores vector length, so the degree-scaled rows of Theorem 6 also give $\text{MAD} \to 0$.
 
 $\text{MAD} \to 0$ indicates complete over-smoothing. A healthy GNN maintains $\text{MAD} > 0$ across layers.
 </TheoremBlock>
@@ -429,7 +431,7 @@ Several strategies combat over-smoothing:
 
 ### The Bottleneck Problem
 
-Many real-world graphs have bottlenecks — vertices or small edge cuts that separate communities. From the [Cheeger inequality](/topics/graph-laplacians), a small spectral gap $\lambda_2$ implies a tight bottleneck $h(G)$. Message passing across the bottleneck requires $\Omega(1/\lambda_2)$ layers — far more than the receptive field within each community.
+Many real-world graphs have bottlenecks — vertices or small edge cuts that separate communities. From the [Cheeger inequality](/topics/graph-laplacians), a small spectral gap $\lambda_2$ implies a tight bottleneck $h(G)$. Information still reaches every node after $\text{diam}(G)$ layers (Proposition 1), and a barbell has diameter 3 however small $\lambda_2$ becomes. What the bottleneck limits is mixing: only a thin stream of signal crosses it per layer, and the random walk needs $\Omega(1/\lambda_2)$ steps to mix across it (the [lower mixing-time bound](/topics/random-walks)), far more than the receptive field within each community.
 
 ### Graph Rewiring via Spectral Gap Optimization
 
@@ -470,7 +472,7 @@ Several architectures break the message passing paradigm to overcome its limitat
 |---|---|---|
 | Graph Transformers | Full self-attention (no edge constraint) | Beyond 1-WL |
 | k-GNN | Higher-order WL (k-tuples) | $k$-WL |
-| Subgraph GNNs | Run MPNN on subgraph ensembles | 3-WL |
+| Subgraph GNNs | Run MPNN on subgraph ensembles | Beyond 1-WL, at most 3-WL |
 | Equivariant GNNs | Geometric symmetries (E(3), SE(3)) | Task-dependent |
 
 ---
