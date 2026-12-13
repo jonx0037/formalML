@@ -48,7 +48,12 @@ export default function MamlConvergenceRateExplorer(): React.JSX.Element {
 
   const { LF, V, lossCurve, runningMin, envelope } = useMemo(() => {
     const LF = fmoSmoothnessConstant(L, rho, alpha, G_Q);
-    const V = fmoVarianceBound(sigmaG, /*sigmaH*/ sigmaG, alpha, G_Q);
+    // (8.5) with the (1 + αL)² factor on the base σ_g² term (the Hessian need
+    // not be PSD). The shared fmoVarianceBound still uses a bare σ_g², so the
+    // difference is added here: (1 + αL)² σ_g² − σ_g².
+    const V =
+      fmoVarianceBound(sigmaG, /*sigmaH*/ sigmaG, alpha, G_Q) +
+      ((1 + alpha * L) * (1 + alpha * L) - 1) * sigmaG * sigmaG;
     // Synthetic trajectory: noisy stochastic descent on a quadratic, with
     // expected gradient-norm² obeying f(K) = F0 / K + V / sqrt(K) (rough).
     // We construct a noisy curve that respects the C/√K envelope.

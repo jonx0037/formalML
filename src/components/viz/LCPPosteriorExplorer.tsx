@@ -220,7 +220,7 @@ export default function LCPPosteriorExplorer() {
     <figure
       ref={ref}
       role="figure"
-      aria-label="Figure 10: LCP posterior summary on a 5x5 grid"
+      aria-label="Figure 10: LGCP posterior summary on a 5x5 grid"
       style={{ margin: '1.5rem 0' }}
     >
       <div

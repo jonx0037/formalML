@@ -143,7 +143,7 @@ references:
     authors: "Wang & Blei"
     year: 2019
     url: "https://doi.org/10.1080/01621459.2018.1473776"
-    note: "§7 load-bearing reference for ranking-preservation theorem."
+    note: "Variational Bernstein–von Mises consistency; §7's ranking-preservation argument builds on it."
   - type: "paper"
     title: "Yes, but Did It Work?: Evaluating Variational Inference"
     authors: "Yao, Vehtari, Simpson & Gelman"
@@ -210,6 +210,18 @@ references:
     year: 2018
     url: "https://doi.org/10.1214/17-BA1091"
     note: "Stacking; §13 M-open alternative."
+  - type: "paper"
+    title: "A Widely Applicable Bayesian Information Criterion"
+    authors: "Watanabe"
+    year: 2013
+    url: "https://www.jmlr.org/papers/v14/watanabe13a.html"
+    note: "WBIC; §§12–13 singular-model replacement for the BIC penalty."
+  - type: "paper"
+    title: "Doubly Reparameterized Gradient Estimators for Monte Carlo Objectives"
+    authors: "Tucker, Lawson, Gu & Maddison"
+    year: 2019
+    url: "https://arxiv.org/abs/1810.04152"
+    note: "DReG estimator; shows STL is biased for the IWELBO when K > 1 (§8)."
 ---
 
 import TheoremBlock from '../../components/ui/TheoremBlock.astro';
@@ -365,9 +377,9 @@ $$
 \mathrm{VBMS}(M_i) - \mathrm{VBMS}(M_j) \;=\; \log \frac{p(y \mid M_i)}{p(y \mid M_j)} \;-\; \Bigl[\mathrm{KL}\bigl(q^*_i \,\|\, p(\cdot \mid y, M_i)\bigr) - \mathrm{KL}\bigl(q^*_j \,\|\, p(\cdot \mid y, M_j)\bigr)\Bigr].
 $$
 
-Read literally: the VBMS Bayes factor equals the true log Bayes factor minus an asymmetry between the two models' reverse-KL gaps. When the bias asymmetry is small relative to the true Bayes factor, VBMS preserves rankings; when the asymmetry is large, rankings can flip. §7 makes this precise — Wang & Blei's (2019) consistency theorem says that under regularity conditions on the families and the model gap growing in $n$, the asymmetry stays bounded while the Bayes factor diverges, so VBMS rankings agree with closed-form Bayes factors at large $n$.
+Read literally: the VBMS Bayes factor equals the true log Bayes factor minus an asymmetry between the two models' reverse-KL gaps. When the bias asymmetry is small relative to the true Bayes factor, VBMS preserves rankings; when the asymmetry is large, rankings can flip. §7 makes this precise. Under the regularity conditions of Wang & Blei's (2019) consistency theorem for variational Bayes, each KL gap stays $O(1)$, while the log Bayes factor between distinct models grows with $n$ (linearly when one model is misspecified, like $(\Delta d/2)\log n$ when two nested models both contain the truth), so VBMS rankings agree with closed-form Bayes factors at large $n$.
 
-A practical note: maximizing the ELBO over $\mathcal{Q}_M$ is generally non-convex in the parameters of $q$, so $\mathrm{VBMS}(M)$ in practice means the ELBO at a *local* optimum found by ADVI or CAVI. In conjugate-exponential models with mean-field $q$ (CAVI updates closed-form), the local optimum is global; outside that case, the standard recipe is multiple random restarts with the maximum-ELBO restart selected (§11 returns to this).
+A practical note: maximizing the ELBO over $\mathcal{Q}_M$ is generally non-convex in the parameters of $q$, so $\mathrm{VBMS}(M)$ in practice means the ELBO at a *local* optimum found by ADVI or CAVI. In conjugate-exponential models with mean-field $q$, the CAVI updates are closed-form and each one increases the ELBO, but CAVI still converges only to a local optimum in general (Blei, Kucukelbir & McAuliffe 2017). The §4 Bayesian GMM is conjugate-exponential and still has multiple local optima, such as fits that merge two clusters into one component. In both cases the standard recipe is multiple random restarts with the maximum-ELBO restart selected (§11 returns to this).
 
 <Figure
   src="/images/topics/variational-bayes-for-model-selection/02_evidence_decomposition.png"
@@ -449,7 +461,7 @@ where $C(M, p, \hat\theta) := \log p(\hat\theta \mid M) + \tfrac{d}{2}\log(2\pi)
 
 The bottom panel shows the convergence directly: as $n$ grows, the gap between the closed-form $\log p(y)$ and $-\mathrm{BIC}/2$ converges to a constant — and that constant is exactly $C(M, p, \hat\theta)$ in Corollary 1, the Bayesian content the BIC discards.
 
-A historical note: Schwarz's (1978) original derivation is exactly the calculation above, presented as a coding-theoretic argument and stripped of the $O(1)$ constants. The frequentist tradition has since rediscovered the BIC under various derivations — consistent model selection, Bayes factor approximation, MDL coding length — but these are all reconstructions of the leading-order Laplace approximation we developed here. For a deeper treatment of the regularity conditions, see Tierney & Kadane (1986) and the [Bayesian Neural Networks](/topics/bayesian-neural-networks) topic §3, where the Laplace machinery is developed at full depth in the context of weight-space neural-network posteriors. Watanabe's (2010) extension to *singular* models — where the Hessian is degenerate, regularity fails, and the BIC penalty $d \log n$ is wrong — produces the WBIC and WAIC of §13.
+A historical note: Schwarz's (1978) original derivation is exactly the calculation above, carried out as a large-sample Bayesian expansion of the posterior model probability and stripped of the $O(1)$ constants. (The coding-theoretic reading of the same penalty came later, through Rissanen's MDL.) The frequentist tradition has since rediscovered the BIC under various derivations — consistent model selection, Bayes factor approximation, MDL coding length — but these are all reconstructions of the leading-order Laplace approximation we developed here. For a deeper treatment of the regularity conditions, see Tierney & Kadane (1986) and the [Bayesian Neural Networks](/topics/bayesian-neural-networks) topic §3, where the Laplace machinery is developed at full depth in the context of weight-space neural-network posteriors. Watanabe's extension to *singular* models — where the Hessian is degenerate, regularity fails, and the BIC penalty $d \log n$ is wrong — produces the WAIC (Watanabe 2010) and WBIC (Watanabe 2013) of §§12–13.
 
 <LaplaceBICConvergence client:visible />
 
@@ -518,7 +530,7 @@ $$
 which shrinks toward zero as the active components accumulate data. The result: at the variational optimum, the posterior over $\boldsymbol\pi$ concentrates on a small subset of components determined by which ones have data assigned to them.
 </TheoremBlock>
 
-The mechanism is direct: an unused component $k$ with no responsibility ($N_k \to 0$) gets posterior parameter $\alpha_k^* = \alpha_0$, while an active component $j$ with $N_j$ data points effectively assigned gets $\alpha_j^* = \alpha_0 + N_j \approx N_j$. The posterior expected-weight ratio is $\alpha_0 / N_j$. For $\alpha_0 = 0.1$ and $N_j \approx 100$, this ratio is $0.001$ — the unused component contributes about 0.1% of the mixture weight.
+The mechanism is direct: an unused component $k$ with no responsibility ($N_k \to 0$) gets posterior parameter $\alpha_k^* = \alpha_0$, while an active component $j$ with $N_j$ data points effectively assigned gets $\alpha_j^* = \alpha_0 + N_j \approx N_j$. The posterior expected-weight ratio is $\alpha_0 / N_j$. For $\alpha_0 = 0.1$ and $N_j \approx 100$, this ratio is $0.001$, so the unused component carries about 0.1% of an active component's weight. As a share of the whole mixture (four active components with $N_j \approx 100$ each), its weight is about $0.1/400 \approx 0.00025$, or 0.025%.
 
 This is *Bayesian Occam at the variational level*. The ELBO rewards using more components when they help fit the data (reconstruction term increases) but penalizes unused components via the entropy of $q(\boldsymbol\pi)$ — the Dirichlet hyperprior with $\alpha_0 < 1$ tips the balance so that the cost of activating an unused component exceeds its benefit unless the data strongly require it.
 
@@ -532,7 +544,7 @@ The result is exactly Theorem 3's prediction: four components recover with weigh
 
 ### From ARD to VBMS: ranking K_max
 
-ARD gives us a single fit that selects $K$ automatically; VBMS gives us a procedure for ranking competing models by their ELBO. The two are equivalent in this setting. Running VBMS across $K_{\max} \in \{2, 3, \ldots, 10\}$ on the same four-cluster data, we'd find $\mathrm{VBMS}(M_K)$ jumping sharply between $K = 3$ and $K = 4$ (where the fourth cluster gets its own component) and then plateauing for $K \ge 4$ — additional components beyond four contribute essentially zero to the reconstruction term and are pruned to zero weight by ARD. The two procedures agree, with the latter being roughly an order of magnitude cheaper.
+ARD gives us a single fit that selects $K$ automatically; VBMS gives us a procedure for ranking competing models by their ELBO. In this setting the two should agree. As an illustration (this sweep is not run in the companion notebook or shown in the figure above), running VBMS across $K_{\max} \in \{2, 3, \ldots, 10\}$ on the same four-cluster data should show $\mathrm{VBMS}(M_K)$ jumping sharply between $K = 3$ and $K = 4$ (where the fourth cluster gets its own component) and then roughly plateauing for $K \ge 4$, because additional components beyond four contribute essentially zero to the reconstruction term and are pruned to near-zero weight by ARD. The two procedures should then pick the same $K$, with the single ARD fit roughly an order of magnitude cheaper than the nine-model sweep.
 
 This equivalence justifies the practical recipe: run Bayesian GMM with a generous $K_{\max}$ and small $\alpha_0$, count active components in the variational posterior, and report the result. It scales to large $K_{\max}$ much better than fitting $K$ separate models.
 
@@ -699,19 +711,19 @@ For VBMS specifically, the choice of reverse KL has consequences: VBMS systemati
 
 ### The Wang–Blei consistency theorem
 
-Wang & Blei (2019) gave the cleanest statement of when VBMS rankings agree with closed-form rankings. Their result requires standard regularity conditions on the variational family — smooth parameterization, support compatibility with the posterior, ability to recover the true parameter at the population limit — plus an asymptotic identifiability assumption on the model space.
+Wang & Blei (2019) proved frequentist consistency of variational Bayes for a single model (a variational Bernstein–von Mises theorem); they do not state a model-ranking result. Combined with the Form 3 identity of §2, their theorem gives a clean statement of when VBMS rankings agree with closed-form rankings. Their result requires standard regularity conditions on the variational family — smooth parameterization, support compatibility with the posterior, ability to recover the true parameter at the population limit — plus an asymptotic identifiability assumption on the model space.
 
-<TheoremBlock type="theorem" number={5} title="Wang–Blei ranking preservation">
+<TheoremBlock type="theorem" number={5} title="Ranking preservation in the Wang–Blei regime">
 Let $M_i$ and $M_j$ be two competing models with variational families $\mathcal{Q}_i$ and $\mathcal{Q}_j$ satisfying the Wang–Blei (2019) regularity conditions. Suppose the bias asymmetry is bounded:
 
 $$
 \bigl|\mathrm{KL}(q^*_i \,\|\, p(\cdot \mid y, M_i)) - \mathrm{KL}(q^*_j \,\|\, p(\cdot \mid y, M_j))\bigr| \;<\; \bigl|\log p(y \mid M_i) - \log p(y \mid M_j)\bigr|.
 $$
 
-Then $\mathrm{VBMS}(M_i) > \mathrm{VBMS}(M_j) \iff \log p(y \mid M_i) > \log p(y \mid M_j)$, so VBMS preserves the closed-form ranking. As $n \to \infty$ for $M_i \ne M_j$ both identified by the data, the bias asymmetry stays $O(1)$ while the closed-form Bayes factor diverges as $\Theta(n)$, so the inequality holds for all sufficiently large $n$.
+Then $\mathrm{VBMS}(M_i) > \mathrm{VBMS}(M_j) \iff \log p(y \mid M_i) > \log p(y \mid M_j)$, so VBMS preserves the closed-form ranking. (This first claim is direct algebra from the Form 3 identity.) As $n \to \infty$ for $M_i \ne M_j$ both identified by the data, the bias asymmetry stays $O(1)$ while the closed-form log Bayes factor diverges: as $\Theta(n)$ when the lower-evidence model is misspecified (KL-separated from the data-generating process), and as $(\Delta d/2)\log n$ in favor of the smaller model when the two models are nested and both contain the truth, with $\Delta d$ the difference in parameter count. In either case the inequality holds for all sufficiently large $n$.
 </TheoremBlock>
 
-The substantive content: **the bias asymmetry is bounded by the variational family's structural mismatch with the posteriors, which is a model-and-family property, not a sample-size property**. The Bayes factor between two distinct identified models grows linearly in $n$ as the data accumulate. The asymmetry's $O(1)$ growth is therefore eventually dominated, and rankings preserve.
+The substantive content: **the bias asymmetry is bounded by the variational family's structural mismatch with the posteriors, which is a model-and-family property, not a sample-size property**. The log Bayes factor between two distinct identified models grows with $n$ as the data accumulate: linearly when one model is misspecified, logarithmically when both are correct and nested. The asymmetry's $O(1)$ growth is therefore eventually dominated, and rankings preserve.
 
 ### Empirical demonstration: hierarchical vs pooled Bayesian logistic regression
 
@@ -727,7 +739,7 @@ Two structural observations:
 
 **The asymmetry is exactly what Wang–Blei predict.** $M_{\mathrm{hier}}$ has substantively more mean-field bias — the variational family forces the posterior over the 12 parameters to factor across coordinates, and the true posterior has non-trivial correlation between $\sigma_\alpha$ and the individual $\alpha_g$'s (the so-called "funnel" structure of hierarchical posteriors). $M_{\mathrm{pool}}$ has essentially zero bias because its 2D posterior is approximately bivariate Gaussian with weak correlation.
 
-**Ranking preservation holds at every $n$.** The model gap grows roughly linearly in total $n$, exactly as Theorem 5 says it should. The bias asymmetry stays bounded across all five $n$-values. At the largest $n$, the model gap is over 200× the largest bias gap; even at the smallest $n$, the model gap dominates. VBMS and SMC produce identical rankings at every sample size we tried.
+**Ranking preservation holds at every $n$.** The model gap grows roughly linearly in total $n$, as Theorem 5's misspecified case predicts ($M_{\mathrm{pool}}$ ignores the group structure). The bias asymmetry stays bounded across all five $n$-values. At the largest $n$, the model gap is over 200× the largest bias gap; even at the smallest $n$, the model gap dominates. VBMS and SMC produce identical rankings at every sample size we tried.
 
 ### The boundary regime where rankings can flip
 
@@ -836,10 +848,10 @@ The monotone tightening of Theorem 6 is exactly observed — the IWELBO curve ri
 A practical wrinkle for IWELBO when used as a *training objective* rather than just an evaluation tool.
 
 <TheoremBlock type="lemma" number={1} title="STL gradient bias (Roeder–Wu–Duvenaud 2017)">
-The standard reparameterization-gradient estimator of $\nabla_\phi \mathrm{IWELBO}_K(q_\phi)$ has variance that does not vanish as $K \to \infty$. The "sticking the landing" (STL) estimator replaces the score-function term $\nabla_\phi \log q_\phi(\theta_k)$ with its gradient-detached version, eliminating the asymptotic gradient variance while preserving the gradient's expected value.
+The standard reparameterization-gradient estimator of $\nabla_\phi \mathrm{IWELBO}_K(q_\phi)$ has variance that does not vanish as $K \to \infty$. The "sticking the landing" (STL) estimator replaces the score-function term $\nabla_\phi \log q_\phi(\theta_k)$ with its gradient-detached version. For the standard ELBO ($K = 1$) the dropped term has zero expectation, so STL stays unbiased and its variance vanishes as $q_\phi$ approaches the posterior. For $K > 1$ the dropped term does not average to zero, so STL is a biased estimator of $\nabla_\phi \mathrm{IWELBO}_K(q_\phi)$ (Tucker et al. 2019); their doubly reparameterized (DReG) estimator removes the bias.
 </TheoremBlock>
 
-The intuition: at the optimum of $\mathrm{IWELBO}_K(q_\phi)$, the score-function term has zero expectation but non-zero variance that grows with $K$. Detaching $\phi$ inside $\log q$ removes the score-function term entirely, leaving an estimator whose variance behaves correctly under high-$K$ optimization. Most modern PPL frameworks implement STL by default.
+The intuition: for $K = 1$ the score-function term satisfies $\mathbb{E}_q[\nabla_\phi \log q_\phi(\theta)] = 0$ but has non-zero variance. Detaching $\phi$ inside $\log q$ removes that term entirely, leaving an estimator whose variance shrinks as $q_\phi$ improves. For $K > 1$ the same term enters weighted by the normalized importance weights, which depend on the samples, and the weighted term no longer has zero expectation; that is the source of STL's bias on the IWELBO. In practice, STL suits the standard ELBO, and DReG is the unbiased choice for IWELBO training.
 
 <IWELBOTightening client:visible />
 
@@ -889,7 +901,7 @@ $$
 w \;=\; \frac{Z_T}{Z_0} \cdot \prod_{t=1}^T \frac{p_t(\theta_{t-1})}{p_{t-1}(\theta_{t-1})}.
 $$
 
-Taking expectation over the trajectory and using the *transition-invariance identity* — $\int p_{t-1}(\theta_{t-1}) T_{t-1}(\theta_{t-2} \to \theta_{t-1}) \, d\theta_{t-2} = p_{t-1}(\theta_{t-1})$ — we collapse the product inductively. After all $T$ steps the inner integral equals $\int p_T(\theta_{T-1}) d\theta_{T-1} = 1$. So $\mathbb{E}[w] = Z_T / Z_0 = p(y)$.
+Taking expectation over the trajectory and using the *transition-invariance identity* — $\int p_{t-1}(\theta_{t-2}) T_{t-1}(\theta_{t-2} \to \theta_{t-1}) \, d\theta_{t-2} = p_{t-1}(\theta_{t-1})$ — we collapse the product inductively. After all $T$ steps the inner integral equals $\int p_T(\theta_{T-1}) d\theta_{T-1} = 1$. So $\mathbb{E}[w] = Z_T / Z_0 = p(y)$.
 </TheoremBlock>
 
 The unbiasedness is exact at any schedule length $T \ge 1$ — the schedule length controls *variance*, not bias.
@@ -914,7 +926,7 @@ For VBMS in production, the practical recipe is: use ELBO for the cheap first pa
 
 ## The MDL connection — variational free energy as bits-back coding
 
-§§1–9 developed VBMS computationally. §10 changes the frame. We've been treating $\log p(y \mid M)$ as a *probabilistic* quantity — the marginal likelihood of the data under the model. It is also a *coding-theoretic* quantity — the optimal expected description length of the data under the model, in Shannon's sense. The variational free energy $-\mathrm{ELBO}(q)$ is the analogous coding length under a constructive coding scheme that uses $q$ as a substitute for the true posterior. The gap between them — exactly the §6 KL projection bias — is the *coding overhead* the variational scheme pays for using an imperfect codebook.
+§§1–9 developed VBMS computationally. §10 changes the frame. We've been treating $\log p(y \mid M)$ as a *probabilistic* quantity — the marginal likelihood of the data under the model. It is also a *coding-theoretic* quantity: its negative, $-\log p(y \mid M)$, is the optimal description length of the data under the model, in Shannon's sense. The variational free energy $-\mathrm{ELBO}(q)$ is the analogous coding length under a constructive coding scheme that uses $q$ as a substitute for the true posterior. The gap between them — exactly the §6 KL projection bias — is the *coding overhead* the variational scheme pays for using an imperfect codebook.
 
 This is the [Minimum Description Length](/topics/minimum-description-length) frame for VBMS. Hinton & van Camp (1993) introduced the bits-back coding protocol that makes the connection precise. Honkela & Valpola (2004) extended it to general variational Bayes.
 
@@ -1059,9 +1071,9 @@ The §1–§11 development has been deliberately mathematical. We close the tech
 
 **Sparse Bayesian priors.** Choosing among horseshoe, regularized horseshoe, spike-and-slab, R2-D2 priors on a specific dataset is a model-selection problem. VBMS over the hyperprior choices ranks them by ELBO. The mean-field bias is non-trivial here — sparse priors typically have heavy-tailed posteriors that mean-field underestimates — so full-rank or flow VI is the right tool. [Sparse Bayesian Priors](/topics/sparse-bayesian-priors) develops this in detail, with §11 specializing the VBMS escalation hierarchy to the four-prior menu and §6 working through the funnel pathology that makes naive HMC fail on the horseshoe.
 
-**Singular models and Watanabe's WAIC.** The §3 BIC asymptotic equivalence theorem required the Hessian to be positive definite at the MAP, which excludes *singular* models — mixture models, neural networks, and hidden Markov models. For these, the BIC's $-(d/2) \log n$ penalty is wrong, and Watanabe's (2010) WBIC and WAIC replace it with corrections derived from singular learning theory. The variational analog — VBMS for singular models — is an open research question.
+**Singular models and Watanabe's WAIC.** The §3 BIC asymptotic equivalence theorem required the Hessian to be positive definite at the MAP, which excludes *singular* models — mixture models, neural networks, and hidden Markov models. For these, the BIC's $-(d/2) \log n$ penalty is wrong, and Watanabe's WAIC (2010) and WBIC (2013) replace it with corrections derived from singular learning theory. The variational analog — VBMS for singular models — is an open research question.
 
-**Amortized variational inference.** When VBMS is used inside an iterative algorithm, the cost of fitting a fresh ADVI from scratch for each candidate model becomes the bottleneck. *Amortized inference* — training an inference network that maps from data to variational parameters — replaces the per-task optimization with a forward pass. The planned **Meta-Learning** *(coming soon)* topic develops the connection.
+**Amortized variational inference.** When VBMS is used inside an iterative algorithm, the cost of fitting a fresh ADVI from scratch for each candidate model becomes the bottleneck. *Amortized inference* — training an inference network that maps from data to variational parameters — replaces the per-task optimization with a forward pass. The [Meta-Learning](/topics/meta-learning) topic develops the connection.
 
 ## Connections and limits
 
@@ -1069,11 +1081,11 @@ We've developed VBMS as a self-contained model-selection tool. What remains is t
 
 ### formalML topology
 
-VBMS depends on five formalML topics as substrates and informs at least four planned T5 topics directly.
+VBMS depends on five formalML topics as substrates and informs two later Bayesian-ML topics directly.
 
 **Backward dependencies.** [Variational Inference](/topics/variational-inference) is the substrate — VBMS is variational inference applied to the marginal-likelihood integral. [KL Divergence](/topics/kl-divergence) sits underneath — the §6 reverse-KL projection picture and the §7 mode-seeking distinction depend on the KL-divergence topic's f-divergence framework. [Minimum Description Length](/topics/minimum-description-length) is the substrate of §10 — the bits-back coding identity discharges the curriculum-graph prereq edge directly. [Bayesian Neural Networks](/topics/bayesian-neural-networks) §3 develops the Laplace approximation at full depth. [Gradient Descent](/topics/gradient-descent) §4 develops the ADVI optimizer that §11 takes as a black box.
 
-**Forward dependencies.** Several planned T5 topics build on VBMS. [Sparse Bayesian Priors](/topics/sparse-bayesian-priors) uses VBMS to rank horseshoe / regularized horseshoe / spike-and-slab / R2-D2 priors on a fixed dataset, with PSIS Pareto-$\hat k$ as the gating diagnostic. **Meta-Learning** *(coming soon)* develops amortized variational inference. [Stacking and Predictive Ensembles](/topics/stacking-and-predictive-ensembles) covers the M-open alternative to VBMS.
+**Forward dependencies.** Two later topics build on VBMS. [Sparse Bayesian Priors](/topics/sparse-bayesian-priors) uses VBMS to rank horseshoe / regularized horseshoe / spike-and-slab / R2-D2 priors on a fixed dataset, with PSIS Pareto-$\hat k$ as the gating diagnostic. [Meta-Learning](/topics/meta-learning) develops amortized variational inference. [Stacking and Predictive Ensembles](/topics/stacking-and-predictive-ensembles), which comes earlier in the curriculum, covers the M-open alternative to VBMS.
 
 ### The M-closed / M-complete / M-open framework
 

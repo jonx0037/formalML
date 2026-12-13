@@ -5,7 +5,7 @@ import { useResizeObserver } from './shared/useResizeObserver';
 import { mulberry32 } from './shared/bayesian-ml';
 
 // =============================================================================
-// R2D2DecompositionExplorer — §8 Zhang-Reich-Bondell variance-decomposition
+// R2D2DecompositionExplorer — §8 Zhang-Naughton-Bondell-Reich variance-decomposition
 // prior. R² ~ Beta(a, b), φ ~ Dirichlet(ξ, …, ξ), and β_j | R², φ_j, σ ~
 // N(0, σ² · R²/(1-R²) · φ_j).
 //

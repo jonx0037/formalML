@@ -13,14 +13,14 @@
 //   (b) Single-coordinate (θ_2) autocorrelation functions for both chains
 //       on a long run (N_LONG steps post-burn). The faster ACF decay of
 //       SGHMC at well-tuned C is the §7.6 mixing advantage made empirical.
-//   (c) IAT(θ_2) vs friction C for SGHMC — the U-shape predicted by §7.6.
-//       Too low C → near-Hamiltonian, weak ergodicity. Too high C →
-//       approaching overdamped Langevin, slow mixing. Sweet spot at C ≈ √M.
+//   (c) IAT(θ_2) vs friction C for SGHMC. On this Gaussian the exact IAT of
+//       θ_2 is ≈ 2C/(ηλ) steps (λ = 1/κ), linear in C — no U-shape (§7.7).
+//       Estimates above C ≈ 0.2 are truncated by the IAT window.
 //
 // Interactive controls:
 //   - Friction C slider (selects from the §7 C_grid). The chosen C drives
 //     panel (a)'s SGHMC trajectory and panel (b)'s SGHMC ACF; panel (c)
-//     highlights the selected C on the precomputed U-curve.
+//     highlights the selected C on the precomputed IAT-vs-C curve.
 //   - Chain length N_LONG slider (5k..20k). Affects ACF stability and IAT
 //     estimate precision.
 //   - Resample button — re-rolls all chain seeds.
@@ -51,7 +51,7 @@ import {
 
 const KAPPA = 100;
 const C_GRID = [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0] as const;
-const DEFAULT_C_INDEX = 3; // C = 0.5 (the U-curve sweet spot)
+const DEFAULT_C_INDEX = 3; // C = 0.5 (the notebook's §7.7 setting)
 const N_TRAJ = 1500;
 const DEFAULT_N_LONG = 8000;
 const TRAJ_BURN = 0;
@@ -64,9 +64,9 @@ const LONG_START: [number, number] = [0.0, 0.0];
 
 const FIGURE_PATH = '/images/topics/stochastic-gradient-mcmc/07_sghmc.png';
 const ALT =
-  'Three-panel figure on the anisotropic 2D Gaussian N(0, diag(1, 100)). (a) Trajectories: SGLD random-walks slowly along the long axis while SGHMC traverses ballistically. (b) Autocorrelation functions: SGHMC decorrelates faster at well-tuned friction C. (c) IAT vs C: U-shape with optimal C around √M.';
+  'Three-panel figure on the anisotropic 2D Gaussian N(0, diag(1, 100)). (a) Trajectories: SGLD random-walks slowly along the long axis while SGHMC traverses ballistically. (b) Autocorrelation functions: SGHMC decorrelates faster at well-tuned friction C. (c) IAT vs C: estimated IAT of θ_2 rises with friction C, smallest at the lowest C tried.';
 const CAPTION =
-  'Figure 7. SGHMC mixes faster than SGLD on anisotropic targets. (a) Trajectories on the κ = 100 Gaussian; SGHMC carries momentum through the long axis. (b) The ACF of θ_2 decorrelates an order of magnitude faster for SGHMC at well-tuned C. (c) The friction–IAT U-curve: too little C = non-ergodic, too much = overdamped. Slide C to find the minimum.';
+  'Figure 7. SGHMC mixes faster than SGLD on anisotropic targets. (a) Trajectories on the κ = 100 Gaussian; SGHMC carries momentum through the long axis. (b) The ACF of θ_2 decorrelates faster for SGHMC at low friction C. (c) IAT of θ_2 vs C: on this Gaussian the exact IAT is ≈ 2C/(ηλ) steps, linear in C, so the curve rises with C rather than forming a U; long-lag estimates are truncated by the IAT window. Slide C to compare.';
 const ARIA = 'Figure 7: Interactive SGLD vs SGHMC mixing comparison';
 
 // -----------------------------------------------------------------------------
