@@ -6,6 +6,7 @@ import {
   growthHalfLine,
   growthHalfPlane,
   growthInterval,
+  growthRectangle2D,
   paletteVC,
   sauerShelahBinomialSum,
 } from './shared/vc-dimension';
@@ -13,9 +14,9 @@ import {
 // =============================================================================
 // GrowthFunctionPlotter — §3.5
 //
-// Log-scale plot of Pi(n) for half-lines, intervals, half-planes, and the Sauer–Shelah
-// bound at d=4 (an upper bound for axis-aligned rectangles, not their growth function),
-// plus the 2^n trivial bound. Slider for max n.
+// Log-scale plot of Pi(n) for half-lines, intervals, half-planes, and axis-aligned
+// rectangles (exact, n <= 12), plus the d=4 Sauer–Shelah ceiling for rectangles and
+// the 2^n trivial bound. Slider for max n.
 // Static fallback: public/images/topics/vc-dimension/03_growth_function_gallery.png
 // =============================================================================
 
@@ -26,15 +27,17 @@ export default function GrowthFunctionPlotter() {
   const { ref: containerRef, width: containerWidth } = useResizeObserver<HTMLDivElement>();
   const [nMax, setNMax] = useState(16);
 
-  const { ns, halfLine, interval, halfPlane, rect, trivial } = useMemo(() => {
+  const { ns, halfLine, interval, halfPlane, rect, rectBound, trivial } = useMemo(() => {
     const xs = Array.from({ length: nMax - N_MIN + 1 }, (_, i) => N_MIN + i);
     return {
       ns: xs,
       halfLine: xs.map((n) => growthHalfLine(n)),
       interval: xs.map((n) => growthInterval(n)),
       halfPlane: xs.map((n) => growthHalfPlane(n)),
+      // Exact rectangle growth function, known for n <= 12 (a prefix of xs).
+      rect: xs.map((n) => growthRectangle2D(n)).filter((v): v is number => v !== null),
       // Sauer–Shelah bound at d_VC = 4, capped at 2^n. Rectangles sit below it (Pi(5) = 28 < 31).
-      rect: xs.map((n) => Math.min(Math.pow(2, n), sauerShelahBinomialSum(n, 4))),
+      rectBound: xs.map((n) => Math.min(Math.pow(2, n), sauerShelahBinomialSum(n, 4))),
       trivial: xs.map((n) => Math.pow(2, n)),
     };
   }, [nMax]);
@@ -70,7 +73,8 @@ export default function GrowthFunctionPlotter() {
         { label: 'half-line (Pi = n+1)', vals: halfLine, color: paletteVC.primary, width: 2.0 },
         { label: 'interval', vals: interval, color: paletteVC.highlight, width: 2.0 },
         { label: 'half-plane (n² − n + 2)', vals: halfPlane, color: paletteVC.alt, width: 2.4 },
-        { label: 'Sauer bound, d = 4 (rectangles lie below)', vals: rect, color: paletteVC.emp, width: 2.0, dash: '5 3' },
+        { label: 'axis-rectangle (exact, n ≤ 12)', vals: rect, color: paletteVC.emp, width: 2.4 },
+        { label: 'Sauer bound C(n, ≤4) for rectangles', vals: rectBound, color: paletteVC.emp, width: 1.4, dash: '5 3' },
       ];
       series.forEach((s) => {
         g.append('path').datum(s.vals).attr('d', line(s.vals)).attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', s.width).attr('stroke-dasharray', s.dash || '');
@@ -95,12 +99,12 @@ export default function GrowthFunctionPlotter() {
         legend.append('text').attr('x', 22).attr('y', i * 16 + 10).style('fill', 'var(--color-text)').style('font-size', '10px').text(s.label);
       });
     },
-    [ns, halfLine, interval, halfPlane, rect, trivial, nMax, containerWidth],
+    [ns, halfLine, interval, halfPlane, rect, rectBound, trivial, nMax, containerWidth],
   );
 
   return (
     <div ref={containerRef} style={{ width: '100%' }}>
-      <svg ref={svgRef} width="100%" height={HEIGHT} role="img" aria-label="Growth functions for three canonical classes and the d = 4 Sauer–Shelah bound against 2^n on log scale" />
+      <svg ref={svgRef} width="100%" height={HEIGHT} role="img" aria-label="Growth functions for four canonical classes and the d = 4 Sauer–Shelah bound for rectangles against 2^n on log scale" />
       <div style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
         <label htmlFor="growth-nmax">Max n: {nMax}</label>
         <input

@@ -25,6 +25,8 @@ import {
   growthHalfLine,
   growthHalfPlane,
   growthInterval,
+  growthRectangle2D,
+  growthRectangle2DBound,
   marginVCBound,
   massartBound,
   radonPartition2D,
@@ -364,6 +366,26 @@ ok(
   rectDichotomies8.size <= sauerShelahBinomialSum(8, 4),
   `|H|S|=${rectDichotomies8.size}`,
 );
+
+// Exact rectangle growth function (n <= 12, from exhaustive search over orderings).
+// Check (a) it peels off 2^n exactly at n = d_VC + 1 = 5 with Π_rect(5) = 28 < 31,
+// (b) it sits below the Sauer–Shelah ceiling, and (c) the brute-force enumerator
+// attains it on the extremal two-decreasing-runs configuration.
+eqInt('Π_rect(5) exact', growthRectangle2D(5) ?? -1, 28, 'exhaustive search');
+for (let n = 1; n <= 12; n++) {
+  const exact = growthRectangle2D(n) ?? -1;
+  if (n <= 4) eqInt(`Π_rect(${n}) = 2^n`, exact, Math.pow(2, n), 'shattered');
+  else ok(`Π_rect(${n}) < C(n,≤4)`, exact < growthRectangle2DBound(n), `${exact} < ${growthRectangle2DBound(n)}`);
+}
+for (let n = 5; n <= 10; n++) {
+  const k = Math.floor(n / 2);
+  const ranks = [
+    ...Array.from({ length: k }, (_, i) => k - 1 - i),
+    ...Array.from({ length: n - k }, (_, i) => n - 1 - i),
+  ];
+  const pts: Point2D[] = ranks.map((r, i) => [i, r]);
+  eqInt(`rect enumerator on extremal config n=${n}`, enumerateRectangleDichotomies(pts).size, growthRectangle2D(n) ?? -1, 'two decreasing runs');
+}
 
 // Same for half-plane enumerator at n=5 — should match the closed form n²-n+2 = 22.
 const hpDichotomies5 = enumerateHalfPlaneDichotomies(sample5);

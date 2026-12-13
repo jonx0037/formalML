@@ -100,7 +100,8 @@ function runStream(seed: number): StreamResult {
     let rej = 0;
     let falseRej = 0;
     for (let t = 0; t < T; t++) {
-      // α_t = γ_t · W_0 + α · Σ_{τ_j < t} γ_{t - τ_j}
+      // α_t = γ_t · W_0 + α · Σ_{τ_j < t} γ_{t - τ_j}: simpler variant that also pays α on the first
+      // rejection (the article's rule (10.2) is the LORD++ form, which pays α − W_0 there).
       let alphaT = lordW[t + 1] * ALPHA * B0;
       for (const tau of rejections) {
         if (tau < t) alphaT += ALPHA * (lordW[t - tau] ?? 0);
@@ -128,7 +129,7 @@ function runStream(seed: number): StreamResult {
     let falseRej = 0;
     let candidates = 0;
     for (let t = 0; t < T; t++) {
-      // α_t = (W_0 + (ψ - α) C_{t-1}) · γ̂_t — simplified version
+      // Simplified SAFFRON-style levels (no candidate clock freeze, no min{λ, ·} cap); see §10.4 for rule (10.4).
       let alphaT = lordW[t + 1] * (ALPHA * B0 * (1 - STOREY_LAMBDA));
       for (const tau of rejections) {
         if (tau < t) alphaT += ALPHA * (1 - STOREY_LAMBDA) * (lordW[t - tau] ?? 0);
@@ -142,7 +143,8 @@ function runStream(seed: number): StreamResult {
         if (isNull[t]) falseRej++;
       }
       if (pvals[t] <= STOREY_LAMBDA) candidates++;
-      const drain = pvals[t] <= STOREY_LAMBDA ? alphaT : 0;
+      // SAFFRON charges only non-candidates (p > λ); candidates cost no wealth.
+      const drain = pvals[t] > STOREY_LAMBDA ? alphaT : 0;
       wealth[t + 1] = Math.max(wealth[t] - drain + isReject * ALPHA * (1 - STOREY_LAMBDA), 0);
       cumFdp[t + 1] = rej > 0 ? falseRej / rej : 0;
     }

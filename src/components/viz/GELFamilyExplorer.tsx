@@ -18,7 +18,7 @@ import {
 //
 // Two panels:
 //   Panel A — Cressie-Read carrier ρ_γ(v) plotted across v ∈ [-0.5, 0.5] for
-//     γ ∈ {−1, 0, 1} (ET / EL / CUE). The user slides γ continuously and the
+//     γ ∈ {−1, 0, 1} (EL / ET / CUE). The user slides γ continuously and the
 //     curve morphs; the Newey-Smith (2004) GEL family interpolates these.
 //   Panel B — Bar chart of mean |bias| of four estimators on the running
 //     example at small n (so two-step bias is large enough to see):
@@ -43,13 +43,14 @@ const COLOR_EL = 'var(--color-accent)';
 
 // Cressie-Read carrier (Newey-Smith 2004 Table 1, normalized to
 // ρ'(0) = ρ''(0) = -1). Three special points:
-//   γ = -1 → ET (exponential tilting):  ρ(v) = -exp(v) + v + 1 (centered)
-//   γ =  0 → EL (empirical likelihood): ρ(v) = log(1 - v)
+//   γ = -1 → EL (empirical likelihood): ρ(v) = log(1 - v)
+//   γ =  0 → ET (exponential tilting):  ρ(v) = 1 - exp(v)
 //   γ =  1 → CUE:                       ρ(v) = -v²/2 - v
 // Interpolated form via the Cressie-Read divergence: ρ_γ(v) = -((1 + γv)^{(γ+1)/γ} - 1)/(γ+1)
-// (γ ≠ 0; the EL form is the limit at γ → 0).
+// (γ ∉ {-1, 0}; the ET form is the limit at γ → 0 and the EL form the limit at γ → -1).
 function rhoCressieRead(v: number, gamma: number): number {
-  if (Math.abs(gamma) < 1e-8) return Math.log(Math.max(1 - v, 1e-12));
+  if (Math.abs(gamma) < 1e-8) return 1 - Math.exp(v);
+  if (Math.abs(gamma + 1) < 1e-8) return Math.log(Math.max(1 - v, 1e-12));
   const base = 1 + gamma * v;
   if (base <= 0) return -Infinity;
   return -(Math.pow(base, (gamma + 1) / gamma) - 1) / (gamma + 1);
@@ -84,7 +85,7 @@ function computeBias(n: number): BiasBars {
 
 export default function GELFamilyExplorer() {
   const { ref: containerRef, width: containerWidth } = useResizeObserver<HTMLDivElement>();
-  const [gamma, setGamma] = useState(0); // EL
+  const [gamma, setGamma] = useState(-1); // EL
   const [nIdx, setNIdx] = useState(0); // n = 40 (smallest, bias visible)
   const [nIdxDisplay, setNIdxDisplay] = useState(0);
 
@@ -102,13 +103,13 @@ export default function GELFamilyExplorer() {
       const g = svg.append('g').attr('transform', `translate(${MARGIN.left},${MARGIN.top})`);
 
       const xScale = d3.scaleLinear().domain([-0.4, 0.4]).range([0, innerW]);
-      // y range: evaluate ρ_γ at γ = -1, 0, 1 across the v grid to pick a reasonable y window.
+      // y range: evaluate ρ_γ at the user γ, γ = -1 (EL) and γ = 1 (CUE) across the v grid to pick a reasonable y window.
       let yMin = Infinity; let yMax = -Infinity;
       const ref: [number, number, number][] = [];
       for (let i = 0; i <= 200; i++) {
         const v = -0.4 + (i / 200) * 0.8;
         const r1 = rhoCressieRead(v, gamma);
-        const rEL = rhoCressieRead(v, 0);
+        const rEL = rhoCressieRead(v, -1);
         const rCUE = rhoCressieRead(v, 1);
         if (isFinite(r1)) { yMin = Math.min(yMin, r1); yMax = Math.max(yMax, r1); }
         if (isFinite(rEL)) { yMin = Math.min(yMin, rEL); yMax = Math.max(yMax, rEL); }
@@ -145,7 +146,7 @@ export default function GELFamilyExplorer() {
       legend.append('line').attr('x1', 0).attr('x2', 18).attr('y1', 6).attr('y2', 6).style('stroke', 'var(--color-text)').style('stroke-width', 2.5);
       legend.append('text').attr('x', 24).attr('y', 10).style('font-family', 'var(--font-mono)').style('font-size', '11px').style('fill', 'var(--color-text)').text(`user γ = ${gamma.toFixed(2)}`);
       legend.append('line').attr('x1', 0).attr('x2', 18).attr('y1', 26).attr('y2', 26).style('stroke', COLOR_EL).style('stroke-width', 1.2).attr('stroke-dasharray', '4 3');
-      legend.append('text').attr('x', 24).attr('y', 30).style('font-family', 'var(--font-mono)').style('font-size', '11px').style('fill', COLOR_EL).text('EL (γ=0)');
+      legend.append('text').attr('x', 24).attr('y', 30).style('font-family', 'var(--font-mono)').style('font-size', '11px').style('fill', COLOR_EL).text('EL (γ=−1)');
       legend.append('line').attr('x1', 0).attr('x2', 18).attr('y1', 46).attr('y2', 46).style('stroke', COLOR_CUE).style('stroke-width', 1.2).attr('stroke-dasharray', '4 3');
       legend.append('text').attr('x', 24).attr('y', 50).style('font-family', 'var(--font-mono)').style('font-size', '11px').style('fill', COLOR_CUE).text('CUE (γ=1)');
     },
@@ -184,7 +185,7 @@ export default function GELFamilyExplorer() {
     <div ref={containerRef} style={{ width: '100%', fontFamily: 'var(--font-sans)' }}>
       <div style={{ display: 'flex', gap: '14px', padding: '10px 0', fontSize: '13px', flexWrap: 'wrap' }}>
         <label style={{ display: 'flex', flexDirection: 'column', minWidth: '240px' }}>
-          <span>Cressie-Read γ = <strong>{gamma.toFixed(2)}</strong> <span style={{ color: 'var(--color-text-secondary)' }}>(−1 = ET, 0 = EL, 1 = CUE)</span></span>
+          <span>Cressie-Read γ = <strong>{gamma.toFixed(2)}</strong> <span style={{ color: 'var(--color-text-secondary)' }}>(−1 = EL, 0 = ET, 1 = CUE)</span></span>
           <input type="range" min={-1.5} max={1.5} step={0.05} value={gamma} aria-label="Cressie-Read divergence parameter" onChange={(e) => setGamma(Number(e.target.value))} />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', minWidth: '180px' }}>

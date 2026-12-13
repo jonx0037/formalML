@@ -167,7 +167,7 @@ export default function ShatteringPlayground() {
     <div ref={containerRef} style={{ width: '100%' }}>
       <svg ref={svgRef} width="100%" height={HEIGHT} role="img" aria-label="3 by 8 grid of configurations and labelings, marking each cell as realized or not" />
       <p style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)', marginTop: '0.4rem' }}>
-        Top row: half-lines on three collinear 1D points realize 4 of 8 labelings (the monotone prefix patterns). Middle row: half-planes on three collinear 2D points realize the same 4. Bottom row: half-planes on a triangle realize all 8 — shatters.
+        Top row: half-lines on three collinear 1D points realize 4 of 8 labelings (the monotone prefix patterns). Middle row: half-planes on three collinear 2D points realize 6 (thresholds facing either way); only (1, 0, 1) and (0, 1, 0) fail. Bottom row: half-planes on a triangle realize all 8 — shatters.
       </p>
     </div>
   );
