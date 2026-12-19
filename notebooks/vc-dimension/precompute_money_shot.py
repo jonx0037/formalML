@@ -244,11 +244,17 @@ def main() -> None:
         assert (row["n_emp_HP"], row["n_emp_rect"]) == NOTEBOOK_PROTOCOL_3[eps], row
 
     # Protocol 4: empirical Rademacher at n = 20.
+    PROTOCOL_4_HP_NOTE = (
+        "90 fixed angles, matching notebook cell 81; finds 368 of the n^2 - n + 2 = 382 labelings "
+        "an exact enumeration gives at n = 20, so the half-plane empirical Rademacher is a slight underestimate"
+    )
     print("\n=== Protocol 4: Rademacher complexity at n = 20 ===")
     N_RAD = 20
     S_hp_rad = rng_main.uniform(0.0, 1.0, size=(N_RAD, 2))
     S_rect_rad = rng_main.uniform(0.0, 1.0, size=(N_RAD, 2))
     hp_labelings = set()
+    # Approximate: 90 fixed angles (as in notebook cell 81) miss a few of the
+    # n² − n + 2 = 382 half-plane labelings at n = 20; recorded in config below.
     for w_angle in np.linspace(0, np.pi, 90, endpoint=False):
         w = np.array([np.cos(w_angle), np.sin(w_angle)])
         proj = S_hp_rad @ w
@@ -286,6 +292,7 @@ def main() -> None:
             "B_rademacher": 2000,
             "n_test": TEST_N,
             "delta": delta,
+            "protocol_4_half_plane_enumeration": PROTOCOL_4_HP_NOTE,
         },
         "panel_a_growth": {"half_plane": panel_a_hp, "rectangle": panel_a_rect},
         "panel_b_ftsl_vs_empirical": {"half_plane": panel_b_hp, "rectangle": panel_b_rect},
