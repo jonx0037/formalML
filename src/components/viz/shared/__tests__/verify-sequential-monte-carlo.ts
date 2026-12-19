@@ -253,8 +253,9 @@ console.log('\n[2] searchSorted and resampling (deterministic for fixed u)');
     'mean offspring count vs N·w_i, normalized L1',
   );
 
-  // Systematic variance ≤ multinomial variance on the same skewed weights
-  // (Theorem 2 ordering).
+  // Systematic variance ≤ multinomial variance on the same skewed weights.
+  // Empirical check on this seed only: Theorem 2 orders stratified and residual
+  // resampling, and systematic resampling carries no general guarantee (article §4).
   const f = wSkew.map((_, i) => Math.sin(i * 0.1)); // bounded test function on particle indices
   const samplesSys: number[] = [];
   const samplesMult: number[] = [];
@@ -279,7 +280,7 @@ console.log('\n[2] searchSorted and resampling (deterministic for fixed u)');
   const vSys = variance(samplesSys);
   const vMult = variance(samplesMult);
   ok(
-    '2.6  Var(systematic) ≤ Var(multinomial) (Theorem 2)',
+    '2.6  Var(systematic) ≤ Var(multinomial) (empirical, this seed; no general guarantee)',
     vSys <= vMult,
     `Var_sys=${vSys.toExponential(3)} ≤ Var_mult=${vMult.toExponential(3)}`,
   );

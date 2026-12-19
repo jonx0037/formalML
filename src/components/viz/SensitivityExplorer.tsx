@@ -17,12 +17,13 @@ interface SensitivityProblem {
 const PROBLEMS: SensitivityProblem[] = [
   {
     name: 'Resource allocation (linear)',
-    // min −0.75x s.t. x ≤ 4+u → p*(u) = −0.75(4+u) = −3 − 0.75u, ∂p*/∂u = −0.75 → λ* = 0.75
-    pStar: (u) => -3 - 0.75 * u,
+    // The article's LP: max 5x₁ + 4x₂ s.t. 6x₁ + 4x₂ ≤ 24 + u (material A), x₁ + 2x₂ ≤ 6 (material B),
+    // x ≥ 0, written as min −(5x₁ + 4x₂). Both constraints stay binding for u ∈ [−2, 2]:
+    // x₁ = (12 + u)/4, x₂ = (12 − u)/8, revenue 21 + 0.75u → p*(u) = −21 − 0.75u, λ_A* = 0.75, λ_B* = 0.5.
+    pStar: (u) => -21 - 0.75 * u,
     shadowPrices: [
       { label: 'Material A', value: 0.75, active: true },
       { label: 'Material B', value: 0.5, active: true },
-      { label: 'Labor', value: 0.0, active: false },
     ],
     uRange: [-2, 2],
   },
